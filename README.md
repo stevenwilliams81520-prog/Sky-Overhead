@@ -1,7 +1,7 @@
 # Sky Overhead – iPhone app
 
-Satellites, stars, Sun & Moon, tides and lightning, with Sky view (point the
-phone at the sky). Standalone: everything runs on the phone, no Apps Script needed.
+Grouped into Land (earthquakes), Sea (tides, water finder) and Air (satellites, stars,
+Sun & Moon, lightning), with Sky view (point the phone at the sky). Standalone: everything runs on the phone, no Apps Script needed.
 
 ## Build
 1. Push this folder to GitHub.
@@ -21,6 +21,7 @@ phone at the sky). Standalone: everything runs on the phone, no Apps Script need
 Satellites: CelesTrak. Tides: Open-Meteo (Météo-France model). Lightning: EUMETSAT.
 Meteor showers: International Meteor Organization shower calendar.
 Earthquakes: EMSC-CSEM SeismicPortal (CC BY 4.0) and USGS (public domain).
+Water finder: © OpenStreetMap contributors (Overpass API).
 Maps: Apple Maps (MapKit JS) when a token is set in src/map-config.js, otherwise OpenStreetMap.
 Encyclopedia: Wikipedia (CC BY-SA). Place names, maps and the towns used to estimate
 light pollution: © OpenStreetMap contributors (via Nominatim and the Overpass API).

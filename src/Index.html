@@ -133,6 +133,30 @@
   body:not([data-mode="sun"]) .sunOnly { display: none !important; }
   .modeBar { flex-wrap: wrap; }
   .tabs button { padding: 8px 12px; }
+  /* Land / Sea / Air, then the tabs in that group */
+  .cats { display: flex; gap: 8px; margin: 0 0 10px; }
+  .cats button { flex: 1; padding: 10px 6px; font-size: 1.05rem; background: none; border: 1px solid var(--grid); color: var(--muted); }
+  .cats button[aria-selected="true"] { background: var(--field); border-color: var(--brass); color: var(--brass); }
+  .tabs { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs button { white-space: nowrap; flex: 0 0 auto; }
+  body[data-cat="land"] .tabs [data-cat]:not([data-cat="land"]),
+  body[data-cat="sea"] .tabs [data-cat]:not([data-cat="sea"]),
+  body[data-cat="air"] .tabs [data-cat]:not([data-cat="air"]) { display: none; }
+  /* the sky dial and its controls only belong to Satellites and Stars */
+  body:is([data-mode="sun"], [data-mode="ltg"], [data-mode="eq"], [data-mode="tide"], [data-mode="water"])
+    :is(.satOnly, .starOnly, #dialWrap, #flipBtn, #skySel, #bortleNote, #skyBtn) { display: none !important; }
+  body:not([data-mode="tide"]) .tideOnly, body:not([data-mode="water"]) .waterOnly { display: none !important; }
+  /* water finder */
+  .wTop { text-align: center; }
+  .wTop .big { margin: 0; font-size: 1.35rem; }
+  #wDial { display: block; width: min(76vw, 300px); height: auto; margin: 10px auto 4px; }
+  #wDist { text-align: center; font-size: 2.2rem; font-weight: 500; font-variant-numeric: tabular-nums; margin: 0; }
+  #wHint { text-align: center; margin: 2px 0 10px; }
+  #wMap { height: 300px; border-radius: 8px; margin-top: 8px; background: #0F1F36; }
+  #wMap .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.8) contrast(0.9) saturate(0.6); }
+  #wList li { cursor: pointer; }
+  #wList li.sel { background: rgba(124,196,255,.1); }
 
   /* sun & moon tab */
   .card { background: var(--panel); border-radius: 10px; padding: 14px 16px; margin: 0 0 14px; }
@@ -248,19 +272,26 @@
   #starList .pos { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 </style>
 </head>
-<body data-mode="sats">
+<body data-mode="sats" data-cat="air">
 <main>
   <header>
     <h1>Sky overhead</h1>
     <span id="clock"></span>
   </header>
+  <div class="cats" role="tablist" aria-label="Category">
+    <button id="catLand" role="tab" type="button" data-cat="land" aria-selected="false">Land</button>
+    <button id="catSea" role="tab" type="button" data-cat="sea" aria-selected="false">Sea</button>
+    <button id="catAir" role="tab" type="button" data-cat="air" aria-selected="true">Air</button>
+  </div>
   <div class="modeBar">
     <div class="tabs" role="tablist" aria-label="Mode">
-      <button id="tabSats" role="tab" type="button" aria-selected="true">Satellites</button>
-      <button id="tabStars" role="tab" type="button" aria-selected="false">Stars</button>
-      <button id="tabSun" role="tab" type="button" aria-selected="false">Sun &amp; Moon</button>
-      <button id="tabLtg" role="tab" type="button" aria-selected="false">Lightning</button>
-      <button id="tabEq" role="tab" type="button" aria-selected="false">Quakes</button>
+      <button id="tabSats" role="tab" type="button" data-mode="sats" data-cat="air" aria-selected="true">Satellites</button>
+      <button id="tabStars" role="tab" type="button" data-mode="stars" data-cat="air" aria-selected="false">Stars</button>
+      <button id="tabSun" role="tab" type="button" data-mode="sun" data-cat="air" aria-selected="false">Sun &amp; Moon</button>
+      <button id="tabLtg" role="tab" type="button" data-mode="ltg" data-cat="air" aria-selected="false">Lightning</button>
+      <button id="tabTide" role="tab" type="button" data-mode="tide" data-cat="sea" aria-selected="false">Tides</button>
+      <button id="tabWater" role="tab" type="button" data-mode="water" data-cat="sea" aria-selected="false">Water finder</button>
+      <button id="tabEq" role="tab" type="button" data-mode="eq" data-cat="land" aria-selected="false">Quakes</button>
     </div>
     <button id="redBtn" type="button" aria-pressed="false">Red light: off</button>
   </div>
@@ -452,6 +483,43 @@
       </div>
       <ul id="moonEvents" class="evList"></ul>
     </div>
+  </section>
+
+  <section id="waterTab" class="waterOnly">
+    <div class="eqPick">
+      <select id="wKind" aria-label="Kind of water">
+        <option value="any">Any water</option>
+        <option value="sea">The sea</option>
+        <option value="lake">Lakes, ponds and reservoirs</option>
+        <option value="river">Rivers and streams</option>
+        <option value="canal">Canals</option>
+      </select>
+    </div>
+    <div class="card wTop">
+      <p id="wName" class="big">Finding the nearest water…</p>
+      <p id="wSub" class="hint" style="margin:2px 0 0"></p>
+      <svg id="wDial" viewBox="-120 -120 240 240" aria-hidden="true">
+        <circle r="112" fill="#0F1F36" stroke="#26456A" stroke-width="2"/>
+        <g id="wRose"></g>
+        <g id="wArrow">
+          <path d="M0,-92 L20,-40 L7,-44 L7,52 L-7,52 L-7,-44 L-20,-40 Z" fill="#7CC4FF" stroke="#0C1726" stroke-width="2"/>
+          <path d="M0,-92 L20,-40 L0,-48 Z" fill="#B9E1FF"/>
+        </g>
+        <circle r="6" fill="#C8A55E"/>
+      </svg>
+      <p id="wDist">–</p>
+      <p id="wHint" class="hint"></p>
+      <button id="wCompassBtn" class="bigBtn" type="button">🧭 Start compass</button>
+    </div>
+    <div class="card">
+      <h2>Map</h2>
+      <div id="wMap"></div>
+      <ul id="wList" class="evList"></ul>
+      <p class="hint">Water from OpenStreetMap, mapped by volunteers: very small ponds and ditches may be missing, and it doesn’t say whether water is reachable or safe. Not a replacement for official water-supply maps.</p>
+    </div>
+  </section>
+
+  <section id="tideTab" class="tideOnly" aria-live="off">
     <div class="card">
       <h2>Tide</h2>
       <p id="tideNow" class="big">Loading tides…</p>
@@ -502,6 +570,7 @@
       <button id="svMore" type="button">Details</button></div>
     <div id="svBtns">
       <button id="svCam" type="button">📷 Camera: off</button>
+      <button id="svVis" type="button" aria-pressed="true">🔵 Visible satellites: on</button>
       <button id="svMode" type="button">🧭 Motion</button>
     </div>
   </div>
@@ -1240,7 +1309,8 @@ SkyMap.onFallback(() => {
   map = null; mapLayers = null; trackFor.id = null;
   ltgMap = null; ltgLayers = null;
   if (typeof eqMap !== 'undefined') { eqMap = null; eqLayers = null; }
-  ['map', 'ltgMap', 'eqMap'].forEach(id => { $(id).textContent = ''; $(id).className = ''; });
+  if (typeof wMap !== 'undefined') { wMap = null; wLayers = null; }
+  ['map', 'ltgMap', 'eqMap', 'wMap'].forEach(id => { $(id).textContent = ''; $(id).className = ''; });
 });
 /* ---------- ground map ---------- */
 let map = null, mapLayers = null, mapFollow = true, trackFor = { id: null, t: 0 };
@@ -1497,7 +1567,10 @@ function select(s) {
    slowly) or immediately after a tap, flip or location change.
    ==================================================================== */
 let mode = 'sats';
-try { const m = localStorage.getItem('skyMode'); if (m === 'stars' || m === 'sun' || m === 'ltg' || m === 'eq') mode = m; } catch (e) {}
+const MODE_CAT = { sats: 'air', stars: 'air', sun: 'air', ltg: 'air', tide: 'sea', water: 'sea', eq: 'land' };
+let lastInCat = { air: 'sats', sea: 'tide', land: 'eq' };
+try { const m = localStorage.getItem('skyMode'); if (MODE_CAT[m]) mode = m; } catch (e) {}
+try { const c = JSON.parse(localStorage.getItem('skyLastInCat')); if (c) Object.keys(lastInCat).forEach(k => { if (MODE_CAT[c[k]] === k) lastInCat[k] = c[k]; }); } catch (e) {}
 let showLines = true;
 try { if (localStorage.getItem('skyLines') === '0') showLines = false; } catch (e) {}
 let starSel = null, starDrawn = [], starNext = 0, bodyNow = {}, starListObjs = [];
@@ -2130,13 +2203,14 @@ function selectStar(o) {
 function setMode(m) {
   mode = m;
   document.body.dataset.mode = m;
-  $('tabSats').setAttribute('aria-selected', String(m === 'sats'));
-  $('tabStars').setAttribute('aria-selected', String(m === 'stars'));
-  $('tabSun').setAttribute('aria-selected', String(m === 'sun'));
-  $('tabLtg').setAttribute('aria-selected', String(m === 'ltg'));
-  $('tabEq').setAttribute('aria-selected', String(m === 'eq'));
-  try { localStorage.setItem('skyMode', m); } catch (e) {}
-  if (m === 'sun' || m === 'ltg' || m === 'eq') exitZoom();
+  const cat = MODE_CAT[m];
+  document.body.dataset.cat = cat;
+  lastInCat[cat] = m;
+  document.querySelectorAll('.tabs [data-mode]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.mode === m)));
+  document.querySelectorAll('.cats [data-cat]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.cat === cat)));
+  try { localStorage.setItem('skyMode', m); localStorage.setItem('skyLastInCat', JSON.stringify(lastInCat)); } catch (e) {}
+  if (m !== 'sats' && m !== 'stars') exitZoom();
+  if (m === 'water' && typeof waterOpened === 'function') waterOpened();
   if (m === 'eq') { eqNext = 0; if (eqMap) setTimeout(() => eqMap.resize(), 50); }
   if (m === 'ltg' && ltgMap) setTimeout(() => ltgMap.resize(), 50);
   starNext = 0; lastSlow = 0; sunNext = 0;
@@ -2256,7 +2330,7 @@ function renderEvents(ul, list, noneText) {
 }
 
 function tickCountdowns() {
-  document.querySelectorAll('#sunTab .cd[data-t]').forEach(el => { el.textContent = countdown(Number(el.dataset.t)); });
+  document.querySelectorAll('#sunTab .cd[data-t], #tideTab .cd[data-t]').forEach(el => { el.textContent = countdown(Number(el.dataset.t)); });
 }
 
 function renderNow() {
@@ -2401,9 +2475,19 @@ function sunFrame() {
   const key = l.lat.toFixed(2) + ',' + l.lon.toFixed(2);
   const passed = sunCalc.sun && sunCalc.sun.concat(sunCalc.moon).some(e => e.t && e.t < t);
   if (sunCalc.key !== key || passed || t - sunCalc.t > 15 * 60000) computeSunMoon();
+  renderNow();
+  tickCountdowns();
+}
+let tideNext = 0;
+function tideFrame() {
+  const t = Date.now();
+  if (t < tideNext) return;
+  tideNext = t + 1000;
+  $('clock').textContent = new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const l = loc || DEFAULT_LOC;
+  const key = l.lat.toFixed(2) + ',' + l.lon.toFixed(2);
   if (tide.key !== key || t - tide.t > 3 * 3600e3) loadTides();
   if (tide.data && Math.floor(t / 1000) % 60 === 0) renderTides();   // keep "now" fresh each minute
-  renderNow();
   tickCountdowns();
 }
 
@@ -2790,11 +2874,153 @@ function eqFrame() {
   if (Math.floor(t / 1000) % 60 === 0) { if (eq.data) eqRender(); else eqRenderList(); }   // keep the "… ago" times fresh
 }
 
+/* ====================================================================
+   WATER FINDER: the nearest mapped water (OpenStreetMap), with a compass
+   arrow that points to it. Hold the phone flat for the compass.
+   ==================================================================== */
+let water = { key: '', t: 0, data: null, busy: false, err: '', at: null }, wTarget = null, wNext = 0, wArrowNext = 0;
+let wHeading = null, wHx = 0, wHy = 0, wCompassOn = false, wCompassAt = 0, wMap = null, wLayers = null, wMapKey = '';
+try { const k = localStorage.getItem('wKind'); if (k) $('wKind').value = k; } catch (e) {}
+(function drawRose() {                       // N/E/S/W and tick marks
+  let h = '';
+  for (let a = 0; a < 360; a += 10) {
+    const long = a % 90 === 0, mid = a % 30 === 0, r1 = 112, r2 = long ? 96 : mid ? 101 : 106;
+    const x1 = Math.sin(a * D2R) * r1, y1 = -Math.cos(a * D2R) * r1, x2 = Math.sin(a * D2R) * r2, y2 = -Math.cos(a * D2R) * r2;
+    h += '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) +
+         '" stroke="#C8A55E" stroke-width="' + (long ? 3 : 1.5) + '"/>';
+  }
+  [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([t, a]) => {
+    h += '<text x="' + (Math.sin(a * D2R) * 82).toFixed(1) + '" y="' + (-Math.cos(a * D2R) * 82 + 6).toFixed(1) +
+         '" text-anchor="middle" font-size="17" font-family="Jost, system-ui, sans-serif" fill="' + (t === 'N' ? '#FF8A5C' : '#C8A55E') + '">' + t + '</text>';
+  });
+  $('wRose').innerHTML = h;
+})();
+function wFmt(m) { return m < 1000 ? Math.round(m / (m < 100 ? 1 : 10)) * (m < 100 ? 1 : 10) + ' m' : (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' km'; }
+// Compass: iPhone gives a true compass heading; other phones give an absolute alpha
+function wOnOrient(e) {
+  let h = null;
+  if (typeof e.webkitCompassHeading === 'number' && e.webkitCompassHeading >= 0) h = e.webkitCompassHeading;
+  else if (e.absolute && e.alpha != null) h = 360 - e.alpha;
+  if (h == null) return;
+  const sc = window.screen && screen.orientation && screen.orientation.angle || window.orientation || 0;
+  h = (h + sc + 360) % 360;
+  // smooth it, going the short way round
+  wHx = wHx * 0.8 + Math.cos(h * D2R) * 0.2; wHy = wHy * 0.8 + Math.sin(h * D2R) * 0.2;
+  if (wHeading == null) { wHx = Math.cos(h * D2R); wHy = Math.sin(h * D2R); }
+  wHeading = (Math.atan2(wHy, wHx) * R2D + 360) % 360;
+  wCompassAt = Date.now();
+}
+async function wStartCompass() {
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      const r = await DeviceOrientationEvent.requestPermission();
+      if (r !== 'granted') throw new Error('Motion access was refused');
+    }
+    window.addEventListener('deviceorientation', wOnOrient);
+    window.addEventListener('deviceorientationabsolute', wOnOrient);
+    wCompassOn = true;
+    $('wCompassBtn').hidden = true;
+    setTimeout(() => { if (wHeading == null) { $('wCompassBtn').hidden = false; $('wCompassBtn').textContent = '🧭 Compass not responding: tap to retry'; } }, 3000);
+  } catch (e) {
+    $('wHint').textContent = 'Couldn’t use the compass here (' + (e.message || e) + '). The arrow points as on a map, with north at the top.';
+  }
+}
+function waterOpened() { wNext = 0; if (wMap) setTimeout(() => wMap.resize(), 50); }
+function wLoad() {
+  const l = loc || DEFAULT_LOC, kind = $('wKind').value;
+  const key = l.lat.toFixed(3) + ',' + l.lon.toFixed(3) + '|' + kind;      // re-check after moving ~100 m
+  if (water.busy || (water.key === key && (water.data || Date.now() - water.t < 60000))) return;
+  water.busy = true;
+  google.script.run
+    .withSuccessHandler(t => {
+      const data = JSON.parse(t);
+      const keep = wTarget && data.list.find(w => w.id === wTarget.id);
+      water = { key, t: Date.now(), data, busy: false, err: '', at: { lat: l.lat, lon: l.lon } };
+      wTarget = keep || data.list[0] || null;
+      wRenderList(); wDrawMap(true); wUpdate(); wSpinArrow();
+    })
+    .withFailureHandler(err => { water = Object.assign(water, { key, t: Date.now(), busy: false, err: (err && err.message) || String(err) }); wUpdate(); })
+    .getWater(l.lat, l.lon, kind);
+}
+function wLabel(w) { return w.name ? w.name : w.type === 'Sea' ? 'The sea' : 'Unnamed ' + w.type.toLowerCase(); }
+function wUpdate() {
+  const l = loc || DEFAULT_LOC;
+  if (!wTarget) {
+    $('wDist').textContent = '–';
+    $('wName').textContent = water.err ? 'Couldn’t look up water right now' :
+      water.data ? 'No mapped water within ' + Math.round(water.data.radius / 1000) + ' km' : 'Finding the nearest water…';
+    $('wSub').textContent = water.err || '';
+    $('wArrow').style.opacity = 0.25;
+    return;
+  }
+  const d = eqDist(l.lat, l.lon, wTarget.lat, wTarget.lon) * 1000, b = eqBearing(l.lat, l.lon, wTarget.lat, wTarget.lon);
+  $('wArrow').style.opacity = 1;
+  $('wName').textContent = wLabel(wTarget);
+  $('wSub').textContent = (wTarget.name ? wTarget.type + ' · ' : '') + compass(b) + ' (' + Math.round(b) + '°)' +
+    (d > 150 ? ' · about ' + Math.max(1, Math.round(d / 1000 / 5 * 60)) + ' min walk in a straight line' : '');
+  $('wDist').textContent = d < 15 ? 'You’re there' : wFmt(d);
+  const live = wCompassOn && wHeading != null && Date.now() - wCompassAt < 2000;
+  if (live) {
+    const turn = ((b - wHeading + 540) % 360) - 180;
+    $('wHint').textContent = d < 15 ? 'You’re at the water’s edge.' : Math.abs(turn) < 12 ? 'Straight ahead. Hold the phone flat.' :
+      'Turn ' + (turn > 0 ? 'right' : 'left') + ' ' + Math.round(Math.abs(turn)) + '°. Hold the phone flat.';
+  } else if (!wCompassOn) $('wHint').textContent = 'Arrow shown as on a map (north at the top). Tap Start compass to have it point the way.';
+}
+function wSpinArrow() {
+  const l = loc || DEFAULT_LOC;
+  const live = wCompassOn && wHeading != null && Date.now() - wCompassAt < 2000;
+  const head = live ? wHeading : 0;
+  $('wRose').setAttribute('transform', 'rotate(' + (-head).toFixed(1) + ')');
+  if (wTarget) $('wArrow').setAttribute('transform', 'rotate(' + ((eqBearing(l.lat, l.lon, wTarget.lat, wTarget.lon) - head + 360) % 360).toFixed(1) + ')');
+}
+function wRenderList() {
+  const ul = $('wList'); ul.textContent = '';
+  if (!water.data) return;
+  const l = loc || DEFAULT_LOC;
+  water.data.list.forEach(w => {
+    const li = document.createElement('li');
+    if (wTarget && wTarget.id === w.id) li.className = 'sel';
+    const left = document.createElement('span'); left.textContent = wLabel(w);
+    const when = document.createElement('span'); when.className = 'when';
+    const d = eqDist(l.lat, l.lon, w.lat, w.lon) * 1000;
+    when.textContent = (w.name ? w.type + ' · ' : '') + wFmt(d) + ' ' + compass(eqBearing(l.lat, l.lon, w.lat, w.lon));
+    left.append(' ', when);
+    li.append(left);
+    li.addEventListener('click', () => { wTarget = w; wRenderList(); wDrawMap(true); wUpdate(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+    ul.append(li);
+  });
+}
+function wDrawMap(refit) {
+  if (!wMap) { wMap = SkyMap.create($('wMap'), { minZoom: 3, maxZoom: 18 }); if (!wMap) return; wLayers = { all: wMap.group(), line: wMap.group(), me: wMap.group() }; refit = true; }
+  const l = loc || DEFAULT_LOC;
+  wLayers.all.clear(); wLayers.line.clear(); wLayers.me.clear();
+  (water.data ? water.data.list : []).forEach(w => wLayers.all.dot(w.lat, w.lon, wTarget && w.id === wTarget.id ? 8 : 5,
+    { color: '#7CC4FF', weight: 2, fill: wTarget && w.id === wTarget.id ? '#7CC4FF' : 'rgba(124,196,255,0.3)' }, wLabel(w) + (w.name ? ' (' + w.type + ')' : '')));
+  if (wTarget) wLayers.line.line([[l.lat, l.lon], [wTarget.lat, wTarget.lon]], { color: '#7CC4FF', weight: 2, dash: [5, 6] });
+  wLayers.me.dot(l.lat, l.lon, 6, { color: '#C8A55E', weight: 2, fill: '#0C1726' }, 'You');
+  if (refit) {
+    const km = wTarget ? Math.max(0.3, eqDist(l.lat, l.lon, wTarget.lat, wTarget.lon) * 1.4) : 2;
+    wMap.view(l.lat, l.lon, km);
+  }
+}
+function waterFrame() {
+  const t = Date.now();
+  if (t >= wArrowNext) { wArrowNext = t + 60; wSpinArrow(); }      // smooth arrow
+  if (t < wNext) return;
+  wNext = t + 1000;
+  $('clock').textContent = new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  wLoad();
+  wUpdate();
+  if (wLayers && water.at && Math.floor(t / 1000) % 5 === 0) wDrawMap(false);   // keep "you" moving on the map
+}
+
 function frame() {
   if (mode === 'stars') { if (typeof Astronomy !== 'undefined') starFrame(false); }
   else if (mode === 'sun') sunFrame();
   else if (mode === 'ltg') ltgFrame();
   else if (mode === 'eq') eqFrame();
+  else if (mode === 'tide') tideFrame();
+  else if (mode === 'water') waterFrame();
   else satFrame();
   requestAnimationFrame(frame);
 }
@@ -3036,7 +3262,10 @@ function svFrame() {
     items.push({ v: o.v, mag: o.mag - 3, o });
   });
 
-  // Satellites (positions for the ones overhead are worked out every frame)
+  // Satellites (positions for the ones overhead are worked out every frame).
+  // Ones you could see by eye right now (sunlit, dark sky, bright enough for your sky)
+  // get pulsing blue rings, and a blue marker on the screen edge if they're out of view.
+  const visSats = [];
   if (sats.length) {
     const d = new Date(now), obs = observer(), sun = sunEci(d), gmst = satellite.gstime(d), dark = sunEl < -6;
     const bL = bortleLimit();
@@ -3053,6 +3282,8 @@ function svFrame() {
       p.mag = p.lit ? satMagAt(s.name, p.eci, gmst, sun, obs) : null;
       if (s !== selected && (!inAltRange(p.alt) || (bL < Infinity && (p.mag == null || p.mag > bL)))) continue;
       const v = enu(p.el, p.az), q = svProj(v);
+      const eyeVisible = p.visible && p.mag != null && p.mag <= lim;
+      if (eyeVisible) visSats.push({ s, v, q, mag: p.mag });
       if (!svOn(q, 10)) continue;
       const isStation = /\bISS\b|ZARYA|TIANHE|CSS/i.test(s.name);
       c.fillStyle = s === selected || isStation ? '#FFB45C' : s.starlink ? (p.visible ? '#7CC4FF' : '#3F86D1')
@@ -3066,6 +3297,31 @@ function svFrame() {
       items.push({ v, mag: (p.mag == null ? 7 : p.mag) - 2, sat: s });
     }
   }
+
+  if (sv.showVis) {
+    const pulse = k => 0.5 + 0.5 * Math.sin(now / 300 + k);
+    let off = 0;
+    visSats.forEach(({ s, v, q, mag }, k) => {
+      const ph = pulse(k * 1.7);
+      if (svOn(q, 0)) {
+        c.strokeStyle = 'rgba(80,170,255,' + (0.55 + 0.45 * ph).toFixed(2) + ')'; c.lineWidth = 2.5;
+        c.beginPath(); c.arc(q.x, q.y, 11 + 5 * ph, 0, 2 * Math.PI); c.stroke();
+        c.lineWidth = 1.2; c.strokeStyle = 'rgba(80,170,255,' + (0.35 * (1 - ph)).toFixed(2) + ')';
+        c.beginPath(); c.arc(q.x, q.y, 20 + 12 * ph, 0, 2 * Math.PI); c.stroke();
+      } else if (v[2] > 0 && off < 30) {                    // out of view: a blue marker on the edge pointing to it
+        off++;
+        let dx = v3.dot(v, sv.r), dy = -v3.dot(v, sv.u);
+        const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+        const tx = dx ? Math.abs((W / 2 - 14) / dx) : Infinity, ty = dy ? Math.abs((H / 2 - 14) / dy) : Infinity, t = Math.min(tx, ty);
+        const ex = W / 2 + dx * t, ey = H / 2 + dy * t;
+        c.save(); c.translate(ex, ey); c.rotate(Math.atan2(dy, dx));
+        c.fillStyle = 'rgba(80,170,255,' + (0.5 + 0.4 * ph).toFixed(2) + ')';
+        c.beginPath(); c.moveTo(9, 0); c.lineTo(-6, -7); c.lineTo(-6, 7); c.closePath(); c.fill();
+        c.restore();
+      }
+    });
+  }
+  sv.visCount = visSats.length;
 
   // Crosshair, and what's in the middle of it
   c.strokeStyle = 'rgba(255,180,92,0.8)'; c.lineWidth = 1.5;
@@ -3125,6 +3381,8 @@ function svFrame() {
   const view = enuToElAz(sv.f);
   $('svStatus').textContent = (sv.manual ? 'Drag to look around · ' : sv.sensor ? '' : 'Waiting for motion sensors… ') +
     'Looking ' + compass(view.az * R2D) + ', ' + Math.round(view.el * R2D) + '° up' +
+    (sv.showVis && sats.length ? ' · ' + (sv.visCount ? sv.visCount + ' satellite' + (sv.visCount === 1 ? '' : 's') + ' visible to the eye'
+                                                       : sunEl < -6 ? 'no satellites visible right now' : 'satellites show after dusk') : '') +
     (sv.noCompass ? ' · no compass' : '');
   // Until north is known, ask for the phone to be tipped forward for a moment
   const needNorth = sv.sensor && !sv.manual && !sv.kOk && !sv.noCompass;
@@ -3363,6 +3621,18 @@ $('svClose').addEventListener('click', svClose);
 $('svGo').addEventListener('click', svStartSensors);
 $('svDrag').addEventListener('click', svStartManual);
 $('svCam').addEventListener('click', () => svCamera(!sv.cam));
+sv.showVis = true;
+try { if (localStorage.getItem('svVis') === '0') sv.showVis = false; } catch (e) {}
+function svVisLabel() {
+  $('svVis').textContent = '🔵 Visible satellites: ' + (sv.showVis ? 'on' : 'off');
+  $('svVis').setAttribute('aria-pressed', String(sv.showVis));
+}
+svVisLabel();
+$('svVis').addEventListener('click', () => {
+  sv.showVis = !sv.showVis;
+  try { localStorage.setItem('svVis', sv.showVis ? '1' : '0'); } catch (e) {}
+  svVisLabel();
+});
 $('svMore').addEventListener('click', svDetails);
 $('svMode').addEventListener('click', () => { if (sv.manual) svStartSensors(); else svStartManual(); });
 
@@ -3582,7 +3852,8 @@ $('locForm').addEventListener('submit', e => {
   $('locForm').hidden = true;
 });
 
-$('tabSats').addEventListener('click', () => setMode('sats'));
+document.querySelectorAll('.tabs [data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+document.querySelectorAll('.cats [data-cat]').forEach(b => b.addEventListener('click', () => setMode(lastInCat[b.dataset.cat])));
 $('iMoreBtn').addEventListener('click', satMore);
 $('sMoreBtn').addEventListener('click', starMore);
 $('skySel').addEventListener('change', () => {
@@ -3591,11 +3862,13 @@ $('skySel').addEventListener('change', () => {
   applyBortle();
   refreshSkyEstimate();
 });
-$('tabStars').addEventListener('click', () => setMode('stars'));
-$('tabSun').addEventListener('click', () => setMode('sun'));
-$('tabLtg').addEventListener('click', () => setMode('ltg'));
-$('tabEq').addEventListener('click', () => setMode('eq'));
 $('eqOrdLatest').addEventListener('click', () => eqSetOrder('latest'));
+$('wCompassBtn').addEventListener('click', wStartCompass);
+$('wKind').addEventListener('change', () => {
+  try { localStorage.setItem('wKind', $('wKind').value); } catch (e) {}
+  wTarget = null; water.key = ''; water.data = null; wNext = 0;
+  $('wName').textContent = 'Finding the nearest water…'; $('wList').textContent = '';
+});
 $('eqOrdStrong').addEventListener('click', () => eqSetOrder('strongest'));
 $('eqOrdNear').addEventListener('click', () => eqSetOrder('near'));
 ['eqPeriod', 'eqMin'].forEach(id => $(id).addEventListener('change', () => {

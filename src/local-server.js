@@ -260,7 +260,89 @@
     return out;
   }
 
+  // Nearest mapped water (OpenStreetMap); kept for a day per ~100 m
+  async function getWater(lat, lon, kind) {
+    lat = Number(lat); lon = Number(lon);
+    kind = ['any', 'sea', 'lake', 'river', 'canal'].indexOf(kind) >= 0 ? kind : 'any';
+    if (!isFinite(lat) || !isFinite(lon)) throw new Error('Bad coordinates');
+    const key = 'water_' + lat.toFixed(3) + '_' + lon.toFixed(3) + '_' + kind, hit = await cacheGet(key);
+    if (hit) return hit;
+    let list = [], radius = 0;
+    for (const q of waterQueries_(lat, lon, kind)) {
+      const r = await http('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(q));
+      if (r.status !== 200) throw new Error('Map data returned ' + r.status);
+      list = waterNearest_(lat, lon, JSON.parse(r.text));
+      radius = Number(q.match(/around:(\d+)/)[1]);
+      if (list.length) break;
+    }
+    const out = JSON.stringify({ t: Date.now(), radius, list });
+    await cachePut(key, out, 86400);
+    return out;
+  }
+
   // ---- shared helpers (same code as the Apps Script version) ----
+  // ---- water finder: nearest mapped water from OpenStreetMap (Overpass API, free, no key) ----
+  // kind: 'any' | 'sea' | 'lake' | 'river' | 'canal'. Small radius first (lots of detail), then wider
+  // with only bigger features, so a query never has to pull in every stream in the county.
+  function waterQueries_(lat, lon, kind) {
+    const ll = lat.toFixed(5) + ',' + lon.toFixed(5);
+    const parts = (r, big) => {
+      const a = 'around:' + r + ',' + ll, q = [];
+      if (kind === 'any' || kind === 'sea') q.push('way["natural"="coastline"](' + a + ');');
+      if (kind === 'any' || kind === 'lake') {
+        q.push('way["natural"="water"]' + (big ? '["name"]' : '') + '(' + a + ');',
+               'relation["natural"="water"]' + (big ? '["name"]' : '') + '(' + a + ');',
+               'way["landuse"="reservoir"](' + a + ');');
+      }
+      if (kind === 'any' || kind === 'river') q.push('way["waterway"~"^(river' + (big ? '' : '|stream|brook') + ')$"](' + a + ');');
+      if (kind === 'any' || kind === 'canal') q.push('way["waterway"="canal"](' + a + ');');
+      return '[out:json][timeout:25];(' + q.join('') + ');out tags geom;';
+    };
+    return [parts(1500, false), parts(8000, false), parts(40000, true)];
+  }
+  function waterType_(t) {
+    if (t.natural === 'coastline') return 'Sea';
+    if (t.waterway === 'river') return 'River';
+    if (t.waterway === 'canal') return 'Canal';
+    if (t.waterway === 'stream' || t.waterway === 'brook') return 'Stream';
+    if (t.landuse === 'reservoir' || t.water === 'reservoir') return 'Reservoir';
+    const w = { lake: 'Lake', pond: 'Pond', river: 'River', canal: 'Canal', lagoon: 'Lagoon', basin: 'Basin', oxbow: 'Lake', reflecting_pool: 'Pond' }[t.water];
+    return w || (t.name && /\b(llyn|lake|loch|lough|mere|tarn)\b/i.test(t.name) ? 'Lake' : 'Water');
+  }
+  // Closest point on each mapped feature, and how far
+  function waterNearest_(lat, lon, json) {
+    const kx = 111.32 * Math.cos(lat * Math.PI / 180), ky = 110.574;      // km per degree, locally
+    const out = [];
+    for (const e of (json.elements || [])) {
+      const t = e.tags || {};
+      const lines = e.type === 'way' ? [e.geometry || []] : (e.members || []).map(m => m.geometry || []);
+      let best = Infinity, bp = null;
+      for (const g of lines) {
+        for (let i = 0; i < g.length; i++) {
+          const a = g[i], b = g[i + 1] || g[i];
+          const ax = (a.lon - lon) * kx, ay = (a.lat - lat) * ky, bx = (b.lon - lon) * kx, by = (b.lat - lat) * ky;
+          const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+          const u = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0;
+          const px = ax + u * dx, py = ay + u * dy, d = Math.hypot(px, py);
+          if (d < best) { best = d; bp = { lat: lat + py / ky, lon: lon + px / kx }; }
+        }
+      }
+      if (!bp) continue;
+      const type = waterType_(t);
+      out.push({ id: e.type[0] + e.id, name: t['name:en'] || t.name || t['name:cy'] || '', type,
+                 lat: +bp.lat.toFixed(6), lon: +bp.lon.toFixed(6), m: Math.round(best * 1000) });
+    }
+    out.sort((a, b) => a.m - b.m);
+    // one entry per named river/lake (rivers are mapped in many pieces), keeping the closest piece
+    const seen = {}, res = [];
+    for (const w of out) {
+      const k = w.name ? w.type + '|' + w.name : w.id;
+      if (seen[k]) continue;
+      seen[k] = 1; res.push(w);
+      if (res.length >= 12) break;
+    }
+    return res;
+  }
   function quakeUrlWorld_(start, minmag, order) {
     return 'https://www.seismicportal.eu/fdsnws/event/1/query?format=json&nodata=204&limit=40' +
       '&orderby=' + (order === 'strongest' ? 'magnitude' : 'time') +
@@ -497,7 +579,7 @@
     }).filter(p => isFinite(p.lat) && isFinite(p.lon));
   }
 
-  const API = { getTles, searchSats, nearestPlace, getTides, getLightning, getWiki, getSatInfo, getSkyBrightness, getQuakes, getQuakeFeed };
+  const API = { getTles, searchSats, nearestPlace, getTides, getLightning, getWiki, getSatInfo, getSkyBrightness, getQuakes, getQuakeFeed, getWater };
   window.SKY_LOCAL = API;
 
   // Stand-in for Apps Script's google.script.run, so the page works unchanged
