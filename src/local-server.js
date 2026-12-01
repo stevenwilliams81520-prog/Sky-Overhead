@@ -15,7 +15,8 @@
     if (opts.form) headers['Content-Type'] = 'application/x-www-form-urlencoded';
     if (nat) {
       const r = await nat.request({ url, method: opts.form ? 'POST' : 'GET', headers, data: opts.form || undefined,
-                                    responseType: opts.binary ? 'arraybuffer' : 'text', connectTimeout: 20000, readTimeout: 60000 });
+                                    responseType: opts.binary ? 'arraybuffer' : 'text', connectTimeout: 15000,
+                                    readTimeout: opts.timeout || 60000 });
       const h = {}; Object.keys(r.headers || {}).forEach(k => { h[k.toLowerCase()] = String(r.headers[k]); });
       if (opts.binary) {
         const s = atob(typeof r.data === 'string' ? r.data : '');
@@ -269,9 +270,9 @@
     const key = 'water_' + lat.toFixed(3) + '_' + lon.toFixed(3) + '_' + kind, hit = await cacheGet(key);
     if (hit) return hit;
     let list = [], radius = 0;
-    for (const q of waterQueries_(lat, lon, kind)) {
-      list = waterNearest_(lat, lon, await overpass(q));
-      radius = Number(q.match(/around:(\d+)/)[1]);
+    for (const w of waterQueries_(lat, lon, kind)) {
+      list = waterNearest_(lat, lon, await overpass(w.q)).filter(x => x.m <= w.r * 1.42);
+      radius = w.r;
       if (list.length) break;
     }
     const out = JSON.stringify({ t: Date.now(), radius, list });
@@ -283,19 +284,25 @@
   // ---- water finder: nearest mapped water from OpenStreetMap (Overpass API, free, no key) ----
   // kind: 'any' | 'sea' | 'lake' | 'river' | 'canal'. Small radius first (lots of detail), then wider
   // with only bigger features, so a query never has to pull in every stream in the county.
+  function waterBox_(lat, lon, r) {          // south,west,north,east for a box r metres each way
+    const dLat = r / 111320, dLon = r / (111320 * Math.cos(lat * Math.PI / 180));
+    return [lat - dLat, lon - dLon, lat + dLat, lon + dLon].map(v => v.toFixed(5)).join(',');
+  }
+  // Searches use a box around you, which the servers look up straight from their map index.
+  // (Asking for things "around" a point makes them check every matching lake in the world.)
   function waterQueries_(lat, lon, kind) {
-    const ll = lat.toFixed(5) + ',' + lon.toFixed(5);
     const parts = (r, big) => {
-      const a = 'around:' + r + ',' + ll, q = [];
-      if (kind === 'any' || kind === 'sea') q.push('way["natural"="coastline"](' + a + ');');
+      const q = [];
+      if (kind === 'any' || kind === 'sea') q.push('way["natural"="coastline"];');
       if (kind === 'any' || kind === 'lake') {
-        q.push('way["natural"="water"]' + (big ? '["name"]' : '') + '(' + a + ');',
-               'relation["natural"="water"]' + (big ? '["name"]' : '') + '(' + a + ');',
-               'way["landuse"="reservoir"](' + a + ');');
+        q.push('way["natural"="water"]' + (big ? '["name"]' : '') + ';',
+               'relation["natural"="water"]' + (big ? '["name"]' : '') + ';',
+               'way["landuse"="reservoir"];');
       }
-      if (kind === 'any' || kind === 'river') q.push('way["waterway"~"^(river' + (big ? '' : '|stream|brook') + ')$"](' + a + ');');
-      if (kind === 'any' || kind === 'canal') q.push('way["waterway"="canal"](' + a + ');');
-      return '[out:json][timeout:25];(' + q.join('') + ');out tags geom;';
+      if (kind === 'any' || kind === 'river') q.push('way["waterway"~"^(river' + (big ? '' : '|stream|brook') + ')$"];');
+      if (kind === 'any' || kind === 'canal') q.push('way["waterway"="canal"];');
+      const box = waterBox_(lat, lon, r);
+      return { r, q: '[out:json][timeout:20][bbox:' + box + '];(' + q.join('') + ');out tags geom(' + box + ');' };
     };
     return [parts(1500, false), parts(8000, false), parts(40000, true)];
   }
@@ -318,7 +325,9 @@
       let best = Infinity, bp = null;
       for (const g of lines) {
         for (let i = 0; i < g.length; i++) {
-          const a = g[i], b = g[i + 1] || g[i];
+          // shapes are trimmed to the search box: points outside it come back empty, so skip gaps
+          const a = g[i]; if (!a) continue;
+          const b = g[i + 1] || a;
           const ax = (a.lon - lon) * kx, ay = (a.lat - lat) * ky, bx = (b.lon - lon) * kx, by = (b.lat - lat) * ky;
           const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
           const u = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0;
@@ -540,7 +549,7 @@
     for (let k = 0; k < OVERPASS.length; k++) {
       const i = (overpassFirst + k) % OVERPASS.length, host = OVERPASS[i].split('/')[2];
       try {
-        const r = await http(OVERPASS[i], { form: { data: query } });
+        const r = await http(OVERPASS[i], { form: { data: query }, timeout: 30000 });
         const t = r.text || '';
         if (r.status === 200 && /^\s*\{/.test(t)) {
           const j = JSON.parse(t);
@@ -590,9 +599,10 @@
   }
   // Towns and cities within 200 km and villages within 15 km, from OpenStreetMap (Overpass API, free, no key)
   function skyPlacesQuery_(lat, lon) {
-    const ll = lat.toFixed(3) + ',' + lon.toFixed(3);
-    return '[out:json][timeout:40];(node["place"~"^(city|town)$"](around:200000,' + ll + ');' +
-           'node["place"="village"](around:15000,' + ll + '););out;';
+    const box = (km) => { const dLat = km / 111.32, dLon = km / (111.32 * Math.cos(lat * Math.PI / 180));
+                          return [lat - dLat, lon - dLon, lat + dLat, lon + dLon].map(v => v.toFixed(3)).join(','); };
+    return '[out:json][timeout:25];(node["place"~"^(city|town)$"](' + box(200) + ');' +
+           'node["place"="village"](' + box(15) + '););out;';
   }
   function skyPlaces_(json) {
     const DEF = { city: 150000, town: 12000, village: 800 };
