@@ -10,11 +10,12 @@
   async function http(url, opts) {
     opts = opts || {};
     const headers = Object.assign({ 'User-Agent': UA }, opts.headers || {});
-    if (window.SKY_HTTP) return window.SKY_HTTP(url, opts.binary, headers);   // used for testing
+    if (window.SKY_HTTP) return window.SKY_HTTP(url, opts.binary, headers, opts.form);   // used for testing
     const nat = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp;
+    if (opts.form) headers['Content-Type'] = 'application/x-www-form-urlencoded';
     if (nat) {
-      const r = await nat.request({ url, method: 'GET', headers, responseType: opts.binary ? 'arraybuffer' : 'text',
-                                    connectTimeout: 20000, readTimeout: 60000 });
+      const r = await nat.request({ url, method: opts.form ? 'POST' : 'GET', headers, data: opts.form || undefined,
+                                    responseType: opts.binary ? 'arraybuffer' : 'text', connectTimeout: 20000, readTimeout: 60000 });
       const h = {}; Object.keys(r.headers || {}).forEach(k => { h[k.toLowerCase()] = String(r.headers[k]); });
       if (opts.binary) {
         const s = atob(typeof r.data === 'string' ? r.data : '');
@@ -23,7 +24,7 @@
       }
       return { status: r.status, text: typeof r.data === 'string' ? r.data : JSON.stringify(r.data), headers: h };
     }
-    const r = await fetch(url);
+    const r = await fetch(url, opts.form ? { method: 'POST', body: new URLSearchParams(opts.form) } : undefined);
     const h = {}; r.headers.forEach((v, k) => { h[k.toLowerCase()] = v; });
     return opts.binary ? { status: r.status, bytes: new Uint8Array(await r.arrayBuffer()), headers: h }
                        : { status: r.status, text: await r.text(), headers: h };
@@ -529,20 +530,30 @@
 
   // OpenStreetMap's Overpass API is run on a few public servers, and the main one is often
   // busy (502/503/504/429). Try each in turn until one answers.
+  // The query goes as a form POST (the standard way), not in the web address, so nothing in
+  // it gets re-encoded on the way. If every server fails, the error lists each one's reply.
   const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter',
                     'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
   let overpassFirst = 0;
   async function overpass(query) {
-    let last = '';
+    const fails = [];
     for (let k = 0; k < OVERPASS.length; k++) {
-      const i = (overpassFirst + k) % OVERPASS.length;
+      const i = (overpassFirst + k) % OVERPASS.length, host = OVERPASS[i].split('/')[2];
       try {
-        const r = await http(OVERPASS[i] + '?data=' + encodeURIComponent(query));
-        if (r.status === 200 && /^\s*\{/.test(r.text || '')) { overpassFirst = i; return JSON.parse(r.text); }
-        last = 'returned ' + r.status;
-      } catch (e) { last = e.message || String(e); }
+        const r = await http(OVERPASS[i], { form: { data: query } });
+        const t = r.text || '';
+        if (r.status === 200 && /^\s*\{/.test(t)) {
+          const j = JSON.parse(t);
+          if (j.remark && /runtime error|timed out|out of memory/i.test(j.remark) && !(j.elements || []).length) {
+            fails.push(host + ': ' + j.remark.slice(0, 60)); continue;
+          }
+          overpassFirst = i; return j;
+        }
+        const why = (t.match(/<\/strong>:?\s*([^<]{3,80})/) || t.match(/<title>([^<]{3,60})/) || [])[1];
+        fails.push(host + ' ' + r.status + (why ? ' (' + why.trim() + ')' : ''));
+      } catch (e) { fails.push(host + ': ' + (e.message || String(e)).slice(0, 60)); }
     }
-    throw new Error('Map data ' + last + ' (all map servers busy; try again in a minute)');
+    throw new Error('Map data unavailable: ' + fails.join('; '));
   }
 
   // How light-polluted the sky is likely to be here, estimated from nearby towns (OpenStreetMap)
