@@ -204,6 +204,9 @@
   #svFind { position: absolute; left: 14px; right: 14px; top: calc(54px + env(safe-area-inset-top, 0px)); }
   #svFind form { display: flex; gap: 8px; }
   #svQ { flex: 1; min-width: 0; width: auto; background: rgba(22,42,68,.92); }
+  #svQClear { flex: 0 0 auto; border-color: #FF6B6B; color: #FFB0B0; background: rgba(60,20,24,.9); }
+  #svQClear[hidden], #svStop[hidden] { display: none; }
+  #svStop { border-color: #FF6B6B; color: #FFB0B0; }
   #svRes { list-style: none; margin: 6px 0 0; padding: 0; background: rgba(19,37,61,.96); border-radius: 8px;
     overflow: hidden; max-height: 50vh; overflow-y: auto; }
   #svRes:empty { display: none; }
@@ -562,12 +565,14 @@
   <div id="svFind">
     <form id="svFindForm" role="search">
       <input id="svQ" type="search" placeholder="Find a star, planet, cluster or satellite" autocomplete="off" aria-label="Find in the sky">
+      <button id="svQClear" type="button" hidden aria-label="Stop finding">✕ Stop</button>
     </form>
     <ul id="svRes"></ul>
   </div>
   <div id="svBottom">
     <div id="svCard"><div><div class="t" id="svName"></div><small id="svSub"></small></div>
-      <button id="svMore" type="button">Details</button></div>
+      <span style="display:flex;gap:8px"><button id="svMore" type="button">Details</button>
+      <button id="svStop" type="button" hidden aria-label="Stop finding">✕</button></span></div>
     <div id="svBtns">
       <button id="svCam" type="button">📷 Camera: off</button>
       <button id="svVis" type="button" aria-pressed="true">🔵 Visible satellites: on</button>
@@ -3299,15 +3304,14 @@ function svFrame() {
   }
 
   if (sv.showVis) {
-    const pulse = k => 0.5 + 0.5 * Math.sin(now / 300 + k);
+    const pulse = k => 0.5 + 0.5 * Math.sin(now / 250 + k);
     let off = 0;
     visSats.forEach(({ s, v, q, mag }, k) => {
       const ph = pulse(k * 1.7);
-      if (svOn(q, 0)) {
-        c.strokeStyle = 'rgba(80,170,255,' + (0.55 + 0.45 * ph).toFixed(2) + ')'; c.lineWidth = 2.5;
-        c.beginPath(); c.arc(q.x, q.y, 11 + 5 * ph, 0, 2 * Math.PI); c.stroke();
-        c.lineWidth = 1.2; c.strokeStyle = 'rgba(80,170,255,' + (0.35 * (1 - ph)).toFixed(2) + ')';
-        c.beginPath(); c.arc(q.x, q.y, 20 + 12 * ph, 0, 2 * Math.PI); c.stroke();
+      if (svOn(q, 0)) {                     // same rings as the red "found it" rings, in blue
+        c.strokeStyle = 'rgba(70,160,255,' + (0.6 + 0.4 * ph).toFixed(2) + ')'; c.lineWidth = 3;
+        c.beginPath(); c.arc(q.x, q.y, 16 + 6 * ph, 0, 2 * Math.PI); c.stroke();
+        c.lineWidth = 1.5; c.beginPath(); c.arc(q.x, q.y, 30 + 10 * ph, 0, 2 * Math.PI); c.stroke();
       } else if (v[2] > 0 && off < 30) {                    // out of view: a blue marker on the edge pointing to it
         off++;
         let dx = v3.dot(v, sv.r), dy = -v3.dot(v, sv.u);
@@ -3437,6 +3441,7 @@ async function svOpen() {
   if (sv.sensor || sv.manual) svLoop();
 }
 function svClose() {
+  svClearTarget();                      // leaving Sky view stops any search
   sv.on = false;
   $('skyView').classList.remove('on');
   document.documentElement.classList.remove('skyOn');
@@ -3544,6 +3549,7 @@ function svTap(x, y) {
   }
   sv.target = best ? { sat: best.sat, o: best.o, i: best.i, v: best.v } : null;
   sv.tapT = Date.now(); sv.searched = false;
+  svStopButtons();
 }
 // "Details": leave sky view and open the full details for that object
 function svDetails() {
@@ -3606,6 +3612,17 @@ function svFindPick(x) {
   $('svRes').textContent = '';
   $('svQ').value = x.label;
   $('svQ').blur();
+  svStopButtons();
+}
+// Stop finding: clears the search, the red glow and the red rings
+function svClearTarget() {
+  sv.target = null; sv.searched = false;
+  $('svQ').value = ''; $('svRes').textContent = '';
+  svStopButtons();
+}
+function svStopButtons() {
+  const on = !!(sv.target && sv.searched);
+  $('svQClear').hidden = !on; $('svStop').hidden = !on;
 }
 $('svQ').addEventListener('input', svShowResults);
 $('svQ').addEventListener('focus', svShowResults);
@@ -3614,7 +3631,10 @@ $('svFindForm').addEventListener('submit', e => {
   const r = svSearch($('svQ').value);
   if (r.length) svFindPick(r[0]); else svShowResults();
 });
-$('svQ').addEventListener('search', () => { if (!$('svQ').value) { sv.target = null; sv.searched = false; $('svRes').textContent = ''; } });
+$('svQ').addEventListener('search', () => { if (!$('svQ').value) svClearTarget(); });
+$('svQ').addEventListener('input', () => { if (!$('svQ').value.trim() && sv.searched) svClearTarget(); });
+$('svQClear').addEventListener('click', svClearTarget);
+$('svStop').addEventListener('click', svClearTarget);
 
 $('skyBtn').addEventListener('click', svOpen);
 $('svClose').addEventListener('click', svClose);
