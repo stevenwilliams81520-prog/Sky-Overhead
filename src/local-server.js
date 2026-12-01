@@ -269,9 +269,7 @@
     if (hit) return hit;
     let list = [], radius = 0;
     for (const q of waterQueries_(lat, lon, kind)) {
-      const r = await http('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(q));
-      if (r.status !== 200) throw new Error('Map data returned ' + r.status);
-      list = waterNearest_(lat, lon, JSON.parse(r.text));
+      list = waterNearest_(lat, lon, await overpass(q));
       radius = Number(q.match(/around:(\d+)/)[1]);
       if (list.length) break;
     }
@@ -529,15 +527,31 @@
     return null;
   }
 
+  // OpenStreetMap's Overpass API is run on a few public servers, and the main one is often
+  // busy (502/503/504/429). Try each in turn until one answers.
+  const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter',
+                    'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+  let overpassFirst = 0;
+  async function overpass(query) {
+    let last = '';
+    for (let k = 0; k < OVERPASS.length; k++) {
+      const i = (overpassFirst + k) % OVERPASS.length;
+      try {
+        const r = await http(OVERPASS[i] + '?data=' + encodeURIComponent(query));
+        if (r.status === 200 && /^\s*\{/.test(r.text || '')) { overpassFirst = i; return JSON.parse(r.text); }
+        last = 'returned ' + r.status;
+      } catch (e) { last = e.message || String(e); }
+    }
+    throw new Error('Map data ' + last + ' (all map servers busy; try again in a minute)');
+  }
+
   // How light-polluted the sky is likely to be here, estimated from nearby towns (OpenStreetMap)
   async function getSkyBrightness(lat, lon) {
     lat = Number(lat); lon = Number(lon);
     if (!isFinite(lat) || !isFinite(lon)) throw new Error('Bad coordinates');
     const key = 'skyb_' + (Math.round(lat * 20) / 20) + '_' + (Math.round(lon * 20) / 20), hit = await cacheGet(key);
     if (hit) return hit;
-    const res = await http('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(skyPlacesQuery_(lat, lon)));
-    if (res.status !== 200) throw new Error('Place data returned ' + res.status);
-    const out = JSON.stringify(estimateSky_(lat, lon, skyPlaces_(JSON.parse(res.text))));
+    const out = JSON.stringify(estimateSky_(lat, lon, skyPlaces_(await overpass(skyPlacesQuery_(lat, lon)))));
     await cachePut(key, out, 30 * 86400);              // towns don't move: keep for a month
     return out;
   }
