@@ -22,6 +22,9 @@ Satellites: CelesTrak. Tides: Open-Meteo (Météo-France model). Lightning: EUME
 Meteor showers: International Meteor Organization shower calendar.
 Earthquakes: EMSC-CSEM SeismicPortal (CC BY 4.0) and USGS (public domain).
 Water finder: © OpenStreetMap contributors (Overpass API).
+Cloud cover and rain: Open-Meteo forecast API (CC BY 4.0).
+Flood warnings: this uses Environment Agency flood and river level data from the real-time data API (Beta),
+Open Government Licence v3.0. Covers England; Wales (NRW) and Scotland (SEPA) are linked instead.
 Maps: Apple Maps (MapKit JS) when a token is set in src/map-config.js, otherwise OpenStreetMap.
 Encyclopedia: Wikipedia (CC BY-SA). Place names, maps and the towns used to estimate
 light pollution: © OpenStreetMap contributors (via Nominatim and the Overpass API).

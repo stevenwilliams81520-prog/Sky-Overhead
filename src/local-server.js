@@ -614,7 +614,75 @@
     }).filter(p => isFinite(p.lat) && isFinite(p.lon));
   }
 
-  const API = { getTles, searchSats, nearestPlace, getTides, getLightning, getWiki, getSatInfo, getSkyBrightness, getQuakes, getQuakeFeed, getWater };
+
+  // ---- cloud cover and rain, hour by hour (Open-Meteo forecast, free, no key) ----
+  async function getClouds(lat, lon) {
+    lat = Number(lat); lon = Number(lon);
+    if (!isFinite(lat) || !isFinite(lon)) throw new Error('Bad coordinates');
+    const la = (Math.round(lat * 20) / 20).toFixed(2), lo = (Math.round(lon * 20) / 20).toFixed(2);
+    const key = 'cloud_' + la + '_' + lo, hit = await cacheGet(key);
+    if (hit) return hit;
+    const res = await http('https://api.open-meteo.com/v1/forecast?latitude=' + la + '&longitude=' + lo +
+      '&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,precipitation_probability' +
+      '&past_hours=3&forecast_hours=72&timeformat=unixtime&timezone=GMT');
+    if (res.status !== 200) throw new Error('Weather service returned ' + res.status + ' (' + (res.text || '').slice(0, 120) + ')');
+    const out = cloudsOut_(JSON.parse(res.text));
+    await cachePut(key, out, 3600);
+    return out;
+  }
+  function cloudsOut_(j) {
+    const h = j.hourly || {};
+    return JSON.stringify({ at: Date.now(), t: h.time || [], c: h.cloud_cover || [], lo: h.cloud_cover_low || [],
+      mid: h.cloud_cover_mid || [], hi: h.cloud_cover_high || [], rain: h.precipitation || [], pp: h.precipitation_probability || [] });
+  }
+
+  // ---- flood warnings (Environment Agency real-time flood-monitoring API, England, free, no key) ----
+  const EA = 'https://environment.data.gov.uk/flood-monitoring';
+  async function getFloods(lat, lon) {
+    lat = Number(lat); lon = Number(lon);
+    if (!isFinite(lat) || !isFinite(lon)) throw new Error('Bad coordinates');
+    const la = lat.toFixed(2), lo = lon.toFixed(2), key = 'flood_' + la + '_' + lo, hit = await cacheGet(key);
+    if (hit) return hit;
+    const res = await http(EA + '/id/floods?lat=' + la + '&long=' + lo + '&dist=' + FLOOD_KM);
+    if (res.status !== 200) throw new Error('Flood warning service returned ' + res.status);
+    const items = floodItems_(JSON.parse(res.text));
+    // where each warning area is (its centre), looked up once a week per area
+    await Promise.all(items.slice(0, 25).map(async f => {
+      if (!f.areaUrl) return;
+      const k = 'farea_' + f.code;
+      let a = await cacheGet(k);
+      if (!a) {
+        try {
+          const r = await http(f.areaUrl);
+          if (r.status === 200) { a = floodAreaOut_(JSON.parse(r.text)); await cachePut(k, a, 7 * 86400); }
+        } catch (e) {}
+      }
+      if (a) Object.assign(f, JSON.parse(a));
+    }));
+    const out = JSON.stringify({ t: Date.now(), radius: FLOOD_KM, list: items.map(f => { delete f.areaUrl; return f; }) });
+    await cachePut(key, out, 300);
+    return out;
+  }
+  const FLOOD_KM = 60;
+  function floodItems_(j) {
+    return (j.items || []).map(f => {
+      const fa = f.floodArea || {};
+      return {
+        code: f.floodAreaID || fa.notation || '', sev: Number(f.severityLevel) || 4, sevText: f.severity || '',
+        area: f.description || fa.label || '', ea: f.eaAreaName || '', county: fa.county || '', river: fa.riverOrSea || '',
+        msg: String(f.message || '').replace(/\s+/g, ' ').trim().slice(0, 1500),
+        raised: Date.parse(f.timeRaised) || null, changed: Date.parse(f.timeSeverityChanged) || null,
+        areaUrl: String(fa['@id'] || '').replace(/^http:/, 'https:')
+      };
+    }).sort((a, b) => a.sev - b.sev);
+  }
+  function floodAreaOut_(j) {
+    const a = j.items || {};
+    const it = Array.isArray(a) ? a[0] || {} : a;
+    return JSON.stringify({ lat: Number(it.lat), lon: Number(it.long) });
+  }
+
+  const API = { getTles, searchSats, nearestPlace, getTides, getLightning, getWiki, getSatInfo, getSkyBrightness, getQuakes, getQuakeFeed, getWater, getClouds, getFloods };
   window.SKY_LOCAL = API;
 
   // Stand-in for Apps Script's google.script.run, so the page works unchanged
