@@ -273,6 +273,34 @@
   #starList li.sel { color: var(--brass); }
   #starList .kind { color: var(--muted); font-size: .85rem; margin-left: 6px; }
   #starList .pos { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  /* Now (home) screen */
+  body[data-cat="now"] .tabs { display: none; }
+  body:not([data-mode="now"]) .nowOnly, body:not([data-mode="flood"]) .floodOnly,
+  body:not(:is([data-mode="sats"], [data-mode="stars"])) .skyOnly { display: none !important; }
+  body:is([data-mode="now"], [data-mode="flood"]) :is(.satOnly, .starOnly, .sunOnly, .ltgOnly, .eqOnly, #dialWrap, #flipBtn, #skySel, #bortleNote, #skyBtn) { display: none !important; }
+  .nowGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 0 0 10px; }
+  .tile { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; min-height: 104px;
+    background: var(--panel); border: 1px solid #1C3352; border-radius: 12px; padding: 12px; color: var(--ink); }
+  .tile .tl { color: var(--muted); font-size: .85rem; }
+  .tile .tv { font-size: 1.12rem; line-height: 1.25; }
+  .tile .ts { color: var(--muted); font-size: .82rem; line-height: 1.3; font-variant-numeric: tabular-nums; }
+  .tile.alert { border-color: #FFB45C; }
+  .tile.danger { border-color: #FF5C5C; }
+  .tile.good { border-color: #3F7F5A; }
+  /* cloud strip */
+  #cloudCard { padding-bottom: 10px; }
+  #clStrip svg, #flRainChart svg { display: block; width: 100%; height: auto; margin-top: 6px; }
+  /* floods */
+  .flList { list-style: none; padding: 0; margin: 8px 0 0; }
+  .flList li { border-left: 4px solid #8197AD; background: rgba(255,255,255,.03); border-radius: 0 8px 8px 0; padding: 8px 10px; margin: 0 0 8px; }
+  .flList li.s1 { border-color: #FF5C5C; } .flList li.s2 { border-color: #FF8A5C; } .flList li.s3 { border-color: #F2D36B; }
+  .flList .sv { font-size: .8rem; font-weight: 500; color: #0C1726; border-radius: 999px; padding: 1px 8px; background: #8197AD; }
+  .flList li.s1 .sv { background: #FF5C5C; } .flList li.s2 .sv { background: #FF8A5C; } .flList li.s3 .sv { background: #F2D36B; }
+  .flList .ar { display: block; margin: 4px 0 2px; }
+  .flList details { margin-top: 4px; color: var(--muted); font-size: .9rem; line-height: 1.45; }
+  .flList summary { cursor: pointer; color: var(--brass); }
+  #flRegion a { color: var(--brass); }
 </style>
 </head>
 <body data-mode="sats" data-cat="air">
@@ -282,6 +310,7 @@
     <span id="clock"></span>
   </header>
   <div class="cats" role="tablist" aria-label="Category">
+    <button id="catNow" role="tab" type="button" data-cat="now" aria-selected="false">Now</button>
     <button id="catLand" role="tab" type="button" data-cat="land" aria-selected="false">Land</button>
     <button id="catSea" role="tab" type="button" data-cat="sea" aria-selected="false">Sea</button>
     <button id="catAir" role="tab" type="button" data-cat="air" aria-selected="true">Air</button>
@@ -295,10 +324,32 @@
       <button id="tabTide" role="tab" type="button" data-mode="tide" data-cat="sea" aria-selected="false">Tides</button>
       <button id="tabWater" role="tab" type="button" data-mode="water" data-cat="sea" aria-selected="false">Water finder</button>
       <button id="tabEq" role="tab" type="button" data-mode="eq" data-cat="land" aria-selected="false">Quakes</button>
+      <button id="tabFlood" role="tab" type="button" data-mode="flood" data-cat="land" aria-selected="false">Floods</button>
     </div>
     <button id="redBtn" type="button" aria-pressed="false">Red light: off</button>
   </div>
   <p id="where"></p>
+
+  <section id="nowTab" class="nowOnly" aria-live="off">
+    <div class="nowGrid">
+      <button type="button" class="tile" data-go="sun"><span class="tl">☀️ Sun</span><span id="nSun" class="tv">–</span><span id="nSunSub" class="ts"></span></button>
+      <button type="button" class="tile" data-go="sun"><span class="tl">🌙 Moon</span><span id="nMoon" class="tv">–</span><span id="nMoonSub" class="ts"></span></button>
+      <button type="button" class="tile" data-go="stars"><span class="tl">☁️ Cloud tonight</span><span id="nCloud" class="tv">Loading…</span><span id="nCloudSub" class="ts"></span></button>
+      <button type="button" class="tile" data-go="sats"><span class="tl">🛰️ Satellites</span><span id="nSat" class="tv">Loading…</span><span id="nSatSub" class="ts"></span></button>
+      <button type="button" class="tile" data-go="tide"><span class="tl">🌊 Tide</span><span id="nTide" class="tv">Loading…</span><span id="nTideSub" class="ts"></span></button>
+      <button type="button" class="tile" data-go="ltg"><span class="tl">⚡ Lightning</span><span id="nLtg" class="tv">Checking…</span><span id="nLtgSub" class="ts"></span></button>
+      <button type="button" class="tile" data-go="eq"><span class="tl">🌍 Nearest quake</span><span id="nEq" class="tv">Checking…</span><span id="nEqSub" class="ts"></span></button>
+      <button type="button" class="tile" data-go="flood"><span class="tl">💧 Floods</span><span id="nFlood" class="tv">Checking…</span><span id="nFloodSub" class="ts"></span></button>
+    </div>
+    <p class="hint">Tap a box for the full details. Everything updates by itself while this screen is open.</p>
+  </section>
+
+  <section id="cloudCard" class="card skyOnly" aria-live="off">
+    <h2>Cloud cover tonight</h2>
+    <p id="clHead" class="big">Loading the cloud forecast…</p>
+    <div id="clStrip"></div>
+    <p id="clSub" class="hint"></p>
+  </section>
 
   <form id="searchForm" class="satOnly" role="search">
     <input id="searchIn" type="search" placeholder="Find a satellite, e.g. ISS or Hubble" autocomplete="off" aria-label="Satellite name or catalogue number">
@@ -448,6 +499,24 @@
       <p class="hint">Circles are sized by strength; brighter ones are more recent. Tap an earthquake in the list to see it on the map. Magnitude is a log scale: each whole number is about 32 times more energy. Below magnitude 2 is rarely felt; the UK has a few hundred small quakes a year, mostly under 2. “Felt within” is a rough guide to how far away people usually notice a quake that size.</p>
       <p class="hint">Earthquake data: EMSC-CSEM SeismicPortal (CC BY 4.0, includes the British Geological Survey) and the USGS. Early reports can be revised within hours.</p>
     </div>
+  </section>
+
+  <section id="floodTab" class="floodOnly">
+    <div class="card">
+      <h2>Flood warnings near you</h2>
+      <p id="flNow" class="big">Checking for flood warnings…</p>
+      <ul id="flList" class="flList"></ul>
+      <p id="flWhen" class="hint"></p>
+    </div>
+    <div id="flRegion" class="card" hidden></div>
+    <div class="card">
+      <h2>Rain forecast</h2>
+      <p id="flRain" class="big">Loading…</p>
+      <div id="flRainChart"></div>
+      <p class="hint">Rain from the Open-Meteo weather forecast for your spot. Heavy or long-lasting rain upstream matters more for rivers than rain right where you are.</p>
+    </div>
+    <p class="hint">Flood warnings for England: this uses Environment Agency flood and river level data from the real-time data API (Beta), Open Government Licence. Shown for areas within 60 km and checked every 5 minutes. Don’t rely on this app for safety: if you’re told to leave, leave. In an emergency call 999. Floodline: 0345 988 1188.</p>
+    <p class="hint">Severe flood warning: danger to life. Flood warning: flooding is expected, act now. Flood alert: flooding is possible, be prepared.</p>
   </section>
 
   <section id="ltgTab" class="ltgOnly">
@@ -1572,9 +1641,9 @@ function select(s) {
    slowly) or immediately after a tap, flip or location change.
    ==================================================================== */
 let mode = 'sats';
-const MODE_CAT = { sats: 'air', stars: 'air', sun: 'air', ltg: 'air', tide: 'sea', water: 'sea', eq: 'land' };
-let lastInCat = { air: 'sats', sea: 'tide', land: 'eq' };
-try { const m = localStorage.getItem('skyMode'); if (MODE_CAT[m]) mode = m; } catch (e) {}
+const MODE_CAT = { now: 'now', sats: 'air', stars: 'air', sun: 'air', ltg: 'air', tide: 'sea', water: 'sea', eq: 'land', flood: 'land' };
+let lastInCat = { now: 'now', air: 'sats', sea: 'tide', land: 'eq' };
+mode = 'now';                     // the app always opens on the Now screen; each group remembers its last tab
 try { const c = JSON.parse(localStorage.getItem('skyLastInCat')); if (c) Object.keys(lastInCat).forEach(k => { if (MODE_CAT[c[k]] === k) lastInCat[k] = c[k]; }); } catch (e) {}
 let showLines = true;
 try { if (localStorage.getItem('skyLines') === '0') showLines = false; } catch (e) {}
@@ -2217,7 +2286,11 @@ function setMode(m) {
   if (m !== 'sats' && m !== 'stars') exitZoom();
   if (m === 'water' && typeof waterOpened === 'function') waterOpened();
   if (m === 'eq') { eqNext = 0; if (eqMap) setTimeout(() => eqMap.resize(), 50); }
-  if (m === 'ltg' && ltgMap) setTimeout(() => ltgMap.resize(), 50);
+  if (m === 'eq' && eq.data) setTimeout(eqRender, 60);              // draw quakes loaded from the Now screen
+  if (m === 'ltg') setTimeout(() => { ensureLtgMap(); if (ltgMap) ltgMap.resize(); if (ltg.data) renderLightning(); }, 60);
+  if (m === 'now') nowNext = 0;
+  if (m === 'flood') { floodNext = 0; renderFloods(); if (clouds.data) renderRain(); }
+  cloudNext = 0;
   starNext = 0; lastSlow = 0; sunNext = 0;
 }
 
@@ -2335,7 +2408,7 @@ function renderEvents(ul, list, noneText) {
 }
 
 function tickCountdowns() {
-  document.querySelectorAll('#sunTab .cd[data-t], #tideTab .cd[data-t]').forEach(el => { el.textContent = countdown(Number(el.dataset.t)); });
+  document.querySelectorAll('#sunTab .cd[data-t], #tideTab .cd[data-t], #nowTab .cd[data-t]').forEach(el => { el.textContent = countdown(Number(el.dataset.t)); });
 }
 
 function renderNow() {
@@ -2476,10 +2549,7 @@ function sunFrame() {
   if (t < sunNext) return;
   sunNext = t + 1000;
   $('clock').textContent = new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  const l = loc || DEFAULT_LOC;
-  const key = l.lat.toFixed(2) + ',' + l.lon.toFixed(2);
-  const passed = sunCalc.sun && sunCalc.sun.concat(sunCalc.moon).some(e => e.t && e.t < t);
-  if (sunCalc.key !== key || passed || t - sunCalc.t > 15 * 60000) computeSunMoon();
+  ensureSunCalc();
   renderNow();
   tickCountdowns();
 }
@@ -2752,8 +2822,8 @@ function eqRender() {
   eqRenderList();
   $('eqWhen').textContent = d.count + ' earthquake' + (d.count === 1 ? '' : 's') + sz + ' within 1,000 km ' + per +
     '. Checked ' + eqAgo(d.t).replace('0 min ago', 'just now') + '; updates every 2 minutes.' + (eq.err ? ' (Last update failed: ' + eq.err + ')' : '');
-  eqEnsureMap();
-  if (eqLayers) {
+  if (mode === 'eq') eqEnsureMap();                   // no map while it's hidden (Now screen)
+  if (eqLayers && mode === 'eq') {
     const l = loc || DEFAULT_LOC;
     eqLayers.marks.clear(); eqLayers.me.clear();
     const span = Date.now() - Date.parse(eqStart($('eqPeriod').value));
@@ -3019,6 +3089,420 @@ function waterFrame() {
   if (wLayers && water.at && Math.floor(t / 1000) % 5 === 0) wDrawMap(false);   // keep "you" moving on the map
 }
 
+/* ====================================================================
+   CLOUD COVER: an hour-by-hour cloud forecast for your spot, with the
+   clearest stretch of tonight picked out. Shown on Satellites, Stars and Now.
+   ==================================================================== */
+let clouds = { key: '', t: 0, data: null, busy: false, err: '' }, cloudNext = 0;
+function cloudKey() { const l = loc || DEFAULT_LOC; return (Math.round(l.lat * 20) / 20) + ',' + (Math.round(l.lon * 20) / 20); }
+function loadClouds() {
+  const l = loc || DEFAULT_LOC, key = cloudKey();
+  if (clouds.busy || (clouds.key === key && Date.now() - clouds.t < 3600e3)) return;
+  clouds.busy = true;
+  google.script.run
+    .withSuccessHandler(t => { clouds = { key, t: Date.now(), data: JSON.parse(t), busy: false, err: '' }; renderClouds(); })
+    .withFailureHandler(err => {
+      clouds = Object.assign(clouds, { key, t: Date.now() - 3600e3 + 120000, busy: false,   // retry in 2 min
+                                       err: (err && err.message) || String(err) });
+      renderClouds();
+    })
+    .getClouds(l.lat, l.lon);
+}
+function sunAltAt(ms) {
+  if (typeof Astronomy === 'undefined') return null;
+  const l = loc || DEFAULT_LOC, obs = new Astronomy.Observer(l.lat, l.lon, 0), t = Astronomy.MakeTime(new Date(ms));
+  const e = Astronomy.Equator('Sun', t, obs, true, true);
+  return Astronomy.Horizon(t, obs, e.ra, e.dec, 'normal').altitude;
+}
+// The forecast as hours from the start of this hour, each marked dark (Sun more than 6° down) or not
+let cloudHrsCache = { at: 0, key: '', hrs: [] };
+function cloudHours(n) {
+  const d = clouds.data;
+  if (!d || !d.t || !d.t.length) return [];
+  const h0 = Math.floor(Date.now() / 3600e3) * 3600e3, key = h0 + '|' + cloudKey() + '|' + d.at;
+  if (cloudHrsCache.key !== key) {
+    const hrs = [];
+    for (let i = 0; i < d.t.length; i++) {
+      const t = d.t[i] * 1000;
+      if (t < h0 || d.c[i] == null) continue;
+      const a = sunAltAt(t + 1800e3);
+      hrs.push({ t, c: d.c[i], lo: d.lo[i], mid: d.mid[i], hi: d.hi[i], rain: d.rain[i] || 0, pp: d.pp[i],
+                 dark: a != null && a < -6 });
+    }
+    cloudHrsCache = { key, hrs };
+  }
+  return cloudHrsCache.hrs.slice(0, n || 72);
+}
+function cloudWord(c) {
+  return c <= 15 ? 'Clear' : c <= 40 ? 'Mostly clear' : c <= 70 ? 'Partly cloudy' : c <= 90 ? 'Mostly cloudy' : 'Overcast';
+}
+// What tonight looks like: the dark hours from now (or from dusk) to dawn
+function cloudTonight() {
+  const hrs = cloudHours(36);
+  if (!hrs.length) return null;
+  let i = hrs.findIndex(h => h.dark);
+  if (i < 0 || i > 20) return { none: true, hrs };
+  const night = [];
+  for (; i < hrs.length && hrs[i].dark; i++) night.push(hrs[i]);
+  const avg = night.reduce((s, h) => s + h.c, 0) / night.length;
+  let best = null, run = null;
+  night.forEach((h, k) => {
+    if (h.c <= 30) { run = run || { a: k, b: k }; run.b = k; if (!best || run.b - run.a > best.b - best.a) best = { a: run.a, b: run.b }; }
+    else run = null;
+  });
+  const clearN = night.filter(h => h.c <= 30).length;
+  const wet = night.filter(h => h.rain >= 0.2);
+  const darkNow = hrs[0].dark;
+  const span = b => clock(night[b.a].t) + '–' + clock(night[b.b].t + 3600e3);
+  let head, good = false;
+  if (clearN >= night.length * 0.8) { head = darkNow ? 'Clear skies tonight' : 'Clear night ahead'; good = true; }
+  else if (best && best.b - best.a >= 1) { head = 'Clear spell ' + span(best); good = true; }
+  else if (best) head = 'Brief break around ' + clock(night[best.a].t);
+  else if (avg <= 60) head = 'Patchy cloud tonight';
+  else head = 'Cloudy tonight';
+  const parts = [];
+  if (!darkNow) parts.push('Dark from ' + clock(night[0].t));
+  parts.push('average ' + Math.round(avg) + '% cloud');
+  if (wet.length) parts.push('rain possible around ' + clock(wet[0].t));
+  return { head, good, avg, night, best, sub: parts.join(' · '), now: hrs[0], darkNow, hrs };
+}
+function cloudStripSvg(hrs) {
+  const n = hrs.length, W = 340, bw = W / n, H = 64;
+  const mix = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k));
+  let g = '';
+  hrs.forEach((h, i) => {
+    const base = h.dark ? [10, 22, 40] : [34, 70, 112];                    // clear night / clear day
+    const col = mix(base, [168, 182, 198], Math.min(1, h.c / 100));
+    const x = (i * bw).toFixed(1);
+    g += '<rect x="' + x + '" y="6" width="' + (bw - 1).toFixed(1) + '" height="34" rx="2" fill="rgb(' + col.join(',') + ')"/>';
+    g += '<rect x="' + x + '" y="0" width="' + (bw - 1).toFixed(1) + '" height="4" fill="' + (h.dark ? '#26456A' : '#C8A55E') + '"/>';
+    if (h.rain >= 0.2) g += '<circle cx="' + (i * bw + bw / 2).toFixed(1) + '" cy="46" r="' + (h.rain >= 2 ? 3 : 2) + '" fill="#7CC4FF"/>';
+    if (i % 3 === 0) g += '<text x="' + (i * bw + 1).toFixed(1) + '" y="' + (H - 2) + '" fill="#8197AD" font-size="10">' + clock(h.t) + '</text>';
+  });
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Cloud cover hour by hour">' + g + '</svg>';
+}
+function renderClouds() {
+  const s = cloudTonight();
+  if (!clouds.data) {
+    $('clHead').textContent = clouds.err ? 'Couldn’t load the cloud forecast' : 'Loading the cloud forecast…';
+    $('clSub').textContent = clouds.err ? clouds.err + ' Trying again in 2 minutes.' : '';
+    $('clStrip').textContent = '';
+    return;
+  }
+  if (!s) return;
+  if (s.none) {
+    $('clHead').textContent = 'No proper darkness in the next day';
+    $('clSub').textContent = 'At this time of year the sky here doesn’t get dark enough for satellites to stand out.';
+  } else {
+    $('clHead').textContent = s.head;
+    $('clSub').textContent = s.sub + '. Now: ' + cloudWord(s.now.c).toLowerCase() + ' (' + Math.round(s.now.c) + '%). ' +
+      'Each box is an hour: darker is clearer, gold marks daylight, blue dots are rain. Forecast: Open-Meteo.';
+  }
+  $('clStrip').innerHTML = cloudStripSvg(s.hrs.slice(0, 24));
+  renderRain();
+}
+function cloudFrame() {
+  const t = Date.now();
+  if (t < cloudNext) return;
+  cloudNext = t + 5000;
+  loadClouds();
+  if (clouds.data && Math.floor(t / 5000) % 12 === 0) renderClouds();   // roll the strip on each minute
+}
+
+/* ---------- rain (for the Floods tab) ---------- */
+function renderRain() {
+  const hrs = cloudHours(72);
+  if (!hrs.length) { $('flRain').textContent = clouds.err ? 'Couldn’t load the rain forecast' : 'Loading…'; return; }
+  const sum = n => hrs.slice(0, n).reduce((s, h) => s + (h.rain || 0), 0);
+  const d1 = sum(24), d3 = sum(72);
+  const first = hrs.find(h => h.rain >= 0.2);
+  $('flRain').textContent = d1 < 0.2 ? 'Dry for the next 24 hours' + (first ? ', rain from ' + dayTime(first.t) : '')
+    : Math.round(d1 * 10) / 10 + ' mm in the next 24 hours' + (d1 >= 25 ? ': heavy' : d1 >= 10 ? ': quite wet' : '');
+  const W = 340, H = 70, n = Math.min(48, hrs.length), bw = W / n;
+  const max = Math.max(2, ...hrs.slice(0, n).map(h => h.rain || 0));
+  let g = '';
+  hrs.slice(0, n).forEach((h, i) => {
+    const bh = (h.rain || 0) / max * 46;
+    if (bh > 0) g += '<rect x="' + (i * bw).toFixed(1) + '" y="' + (50 - bh).toFixed(1) + '" width="' + (bw - 1).toFixed(1) +
+                     '" height="' + bh.toFixed(1) + '" fill="#7CC4FF"/>';
+    if (i % 6 === 0) g += '<text x="' + (i * bw).toFixed(1) + '" y="' + (H - 4) + '" fill="#8197AD" font-size="10">' +
+                          (i === 0 ? 'now' : clock(h.t)) + '</text>';
+  });
+  g += '<line x1="0" x2="' + W + '" y1="50.5" y2="50.5" stroke="#26456A"/>' +
+       '<text x="' + (W - 2) + '" y="10" fill="#8197AD" font-size="10" text-anchor="end">' + (Math.round(max * 10) / 10) + ' mm/h</text>';
+  $('flRainChart').innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Rain over the next two days">' + g + '</svg>' +
+    '<p class="hint" style="margin:4px 0 0">Next 3 days: about ' + Math.round(d3) + ' mm in all.</p>';
+}
+
+/* ====================================================================
+   FLOODS TAB: flood warnings and alerts near you (Environment Agency,
+   England), with a link to Natural Resources Wales or SEPA where those apply.
+   ==================================================================== */
+let floods = { key: '', t: 0, data: null, busy: false, err: '' }, floodNext = 0;
+const FLOOD_SEV = { 1: 'Severe flood warning', 2: 'Flood warning', 3: 'Flood alert', 4: 'Warning no longer in force' };
+function loadFloods() {
+  const l = loc || DEFAULT_LOC, key = l.lat.toFixed(2) + ',' + l.lon.toFixed(2);
+  if (floods.busy || (floods.key === key && Date.now() - floods.t < 5 * 60000)) return;
+  floods.busy = true;
+  google.script.run
+    .withSuccessHandler(t => { floods = { key, t: Date.now(), data: JSON.parse(t), busy: false, err: '' }; renderFloods(); })
+    .withFailureHandler(err => {
+      floods = Object.assign(floods, { key, t: Date.now() - 3 * 60000, busy: false, err: (err && err.message) || String(err) });
+      renderFloods();
+    })
+    .getFloods(l.lat, l.lon);
+}
+// Which part of the UK a point is in, roughly (good to a few km near the borders)
+const WALES_POLY = [[53.42,-3.2],[53.2,-3],[53.1,-2.92],[52.98,-2.72],[52.9,-2.95],[52.8,-3.02],[52.7,-3.05],[52.57,-3.1],
+  [52.45,-3.03],[52.35,-3],[52.2,-3.08],[52.08,-3.05],[51.97,-2.95],[51.88,-2.78],[51.78,-2.65],[51.62,-2.65],[51.5,-2.8],
+  [51.35,-3.2],[51.45,-4.2],[51.5,-5.4],[51.8,-5.8],[52.1,-5.2],[52.7,-4.95],[53,-4.9],[53.45,-4.8],[53.5,-4]];
+function inPoly(lat, lon, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [ai, oi] = poly[i], [aj, oj] = poly[j];
+    if ((oi > lon) !== (oj > lon) && lat < (aj - ai) * (lon - oi) / (oj - oi) + ai) inside = !inside;
+  }
+  return inside;
+}
+function ukRegion(lat, lon) {
+  if (inPoly(lat, lon, WALES_POLY)) return 'wales';
+  if (lon < -5.45 && lon > -8.3 && lat > 54 && lat < 55.35) return 'ni';
+  const scotEdge = lon <= -3.1 ? 54.95 : lon >= -2.03 ? 55.8 : 55 + (lon + 3.1) / 1.07 * 0.8;
+  if (lat > scotEdge && lat < 61 && lon > -8 && lon < 0) return 'scotland';
+  if (lat > 49.8 && lat < 55.85 && lon > -6.5 && lon < 2) return 'england';
+  return 'other';
+}
+function floodSummary() {
+  const d = floods.data;
+  if (!d) return null;
+  const l = loc || DEFAULT_LOC;
+  const list = d.list.map(f => Object.assign({}, f, isFinite(f.lat) && isFinite(f.lon)
+    ? { d: distKm(l, f), brg: eqBearing(l.lat, l.lon, f.lat, f.lon) } : { d: null }))
+    .sort((a, b) => a.sev - b.sev || (a.d == null ? 1e9 : a.d) - (b.d == null ? 1e9 : b.d));
+  const live = list.filter(f => f.sev <= 3);
+  const n = s => live.filter(f => f.sev === s).length;
+  const words = [];
+  [[1, 'severe flood warning'], [2, 'flood warning'], [3, 'flood alert']].forEach(([s, w]) => {
+    const k = n(s); if (k) words.push(k + ' ' + w + (k === 1 ? '' : 's'));
+  });
+  return { list, live, worst: live.length ? live[0].sev : 0, text: words.join(', '), radius: d.radius };
+}
+function renderFloods() {
+  const ul = $('flList'), region = ukRegion((loc || DEFAULT_LOC).lat, (loc || DEFAULT_LOC).lon);
+  renderFloodRegion(region);
+  if (!floods.data) {
+    $('flNow').textContent = floods.err ? 'Couldn’t check flood warnings right now' : 'Checking for flood warnings…';
+    $('flWhen').textContent = floods.err ? floods.err + '. Trying again shortly.' : '';
+    ul.textContent = '';
+    return;
+  }
+  const s = floodSummary();
+  $('flNow').textContent = s.live.length ? s.text + ' within ' + s.radius + ' km'
+    : region === 'england' ? 'No flood warnings or alerts within ' + s.radius + ' km'
+    : 'No Environment Agency warnings within ' + s.radius + ' km';
+  ul.textContent = '';
+  s.list.forEach(f => {
+    const li = document.createElement('li'); li.className = 's' + f.sev;
+    const sv = document.createElement('span'); sv.className = 'sv'; sv.textContent = FLOOD_SEV[f.sev] || f.sevText;
+    const ar = document.createElement('span'); ar.className = 'ar'; ar.textContent = f.area;
+    const w = document.createElement('span'); w.className = 'when';
+    const bits = [];
+    if (f.d != null) bits.push(f.d < 1 ? 'right here' : Math.round(f.d) + ' km ' + compass(f.brg));
+    if (f.river) bits.push(f.river);
+    if (f.changed || f.raised) bits.push('updated ' + eqAgo(f.changed && f.changed > (f.raised || 0) ? f.changed : f.raised));
+    w.textContent = bits.join(' · ');
+    li.append(sv, ar, w);
+    if (f.msg) {
+      const det = document.createElement('details'), sum = document.createElement('summary');
+      sum.textContent = 'What it says'; det.append(sum, document.createTextNode(f.msg)); li.append(det);
+    }
+    ul.append(li);
+  });
+  const m = Math.round((Date.now() - floods.data.t) / 60000);
+  $('flWhen').textContent = 'Checked ' + (m < 1 ? 'just now' : m + ' min ago') + '; updates every 5 minutes.' +
+    (floods.err ? ' (Last update failed: ' + floods.err + ')' : '');
+}
+let floodRegionShown = '';
+function renderFloodRegion(region) {
+  if (floodRegionShown === region) return;
+  floodRegionShown = region;
+  const box = $('flRegion');
+  box.textContent = '';
+  const info = {
+    wales: ['In Wales', 'Flood warnings in Wales are issued by Natural Resources Wales (NRW). Their live warnings aren’t in a free open feed this app can read, so check them on NRW’s map. Any warnings listed above are from England’s Environment Agency, for areas over the border.',
+            'https://naturalresources.wales/floodwarnings?lang=en', 'Check flood warnings in Wales (NRW)'],
+    scotland: ['In Scotland', 'Flood warnings in Scotland are issued by SEPA, which this app can’t read directly. Check them on SEPA’s Floodline page.',
+               'https://floodline.sepa.org.uk/floodupdates', 'Check flood updates in Scotland (SEPA)'],
+    ni: ['In Northern Ireland', 'Northern Ireland doesn’t have a flood warning service like England’s. For flooding help, call the Flooding Incident Line on 0300 2000 100.', '', ''],
+    other: ['Outside England', 'This app’s flood warnings come from England’s Environment Agency, so there’s nothing for where you are. Check your local weather or flood service.', '', '']
+  }[region];
+  box.hidden = !info;
+  if (!info) return;
+  const h = document.createElement('h2'); h.textContent = info[0];
+  const p = document.createElement('p'); p.textContent = info[1]; p.style.lineHeight = '1.5';
+  box.append(h, p);
+  if (info[2]) {
+    const a = document.createElement('a'); a.href = info[2]; a.target = '_blank'; a.rel = 'noopener';
+    a.className = 'bigBtn'; a.style.display = 'block'; a.style.textAlign = 'center'; a.style.textDecoration = 'none';
+    a.textContent = '🌊 ' + info[3];
+    box.append(a);
+  }
+}
+function floodFrame() {
+  const t = Date.now();
+  if (t < floodNext) return;
+  floodNext = t + 1000;
+  $('clock').textContent = new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  loadFloods();
+  loadClouds();
+  if (!clouds.busy && clouds.data && !$('flRainChart').firstChild) renderRain();
+  if (Math.floor(t / 1000) % 60 === 0) { renderFloods(); if (clouds.data) renderRain(); }
+}
+
+/* ====================================================================
+   NOW: one screen with what's happening around you, each box opens its tab.
+   ==================================================================== */
+let nowNext = 0, nowSatNext = 0, nowIss = { t: 0, key: '', pass: null };
+function ensureSunCalc() {
+  const t = Date.now(), l = loc || DEFAULT_LOC, key = l.lat.toFixed(2) + ',' + l.lon.toFixed(2);
+  const passed = sunCalc.sun && sunCalc.sun.concat(sunCalc.moon).some(e => e.t && e.t < t);
+  if (sunCalc.key !== key || passed || t - sunCalc.t > 15 * 60000) computeSunMoon();
+}
+function setTile(id, val, sub, cls) {
+  const v = $(id), s = $(id + 'Sub');
+  if (v.textContent !== val) v.textContent = val;
+  if (s.textContent !== (sub || '')) s.textContent = sub || '';
+  const c = 'tile' + (cls ? ' ' + cls : '');
+  if (v.parentElement.className !== c) v.parentElement.className = c;
+}
+function nowSun() {
+  ensureSunCalc();
+  const ev = sunCalc.sun.filter(e => e.t && (e.label === 'Sunrise' || e.label === 'Sunset')).sort((a, b) => a.t - b.t)[0];
+  const dark = sunCalc.sun.find(e => e.label === 'Astronomical twilight ends');
+  const alt = sunAltAt(Date.now());
+  const state = alt > -0.833 ? 'Daylight' : alt > -6 ? 'Civil twilight' : alt > -12 ? 'Nautical twilight' : alt > -18 ? 'Astronomical twilight' : 'Dark';
+  if (!ev) { setTile('nSun', state, 'No sunrise or sunset in the next day and a half'); return; }
+  const extra = dark && dark.t && dark.t > ev.t && ev.label === 'Sunset' ? ' · fully dark ' + clock(dark.t) : '';
+  setTile('nSun', ev.label + ' ' + clock(ev.t), state + ' now · ' + countdown(ev.t) + extra);
+}
+function nowMoon() {
+  const t = Astronomy.MakeTime(new Date()), l = loc || DEFAULT_LOC;
+  const obs = sunCalc.obs || new Astronomy.Observer(l.lat, l.lon, 0);
+  const angle = Astronomy.MoonPhase(t), ill = Astronomy.Illumination('Moon', t);
+  const mEq = Astronomy.Equator('Moon', t, obs, true, true);
+  const up = Astronomy.Horizon(t, obs, mEq.ra, mEq.dec, 'normal').altitude > 0;
+  const rise = sunCalc.moon.find(e => e.label === 'Moonrise'), set = sunCalc.moon.find(e => e.label === 'Moonset');
+  const sub = up ? 'Up now' + (set && set.t ? ', sets ' + dayTime(set.t) : '')
+                 : 'Below the horizon' + (rise && rise.t ? ', rises ' + dayTime(rise.t) : '');
+  setTile('nMoon', phaseName(angle) + ', ' + Math.round(ill.phase_fraction * 100) + '% lit', sub);
+}
+function nowCloud() {
+  if (!clouds.data) { setTile('nCloud', clouds.err ? 'Unavailable' : 'Loading…', clouds.err ? 'Couldn’t reach the forecast' : ''); return; }
+  const s = cloudTonight();
+  if (!s) return;
+  if (s.none) { setTile('nCloud', 'No darkness tonight', 'Now ' + Math.round(cloudHours(1)[0].c) + '% cloud'); return; }
+  setTile('nCloud', s.head, 'Now ' + cloudWord(s.now.c).toLowerCase() + ' (' + Math.round(s.now.c) + '%) · ' + s.sub, s.good ? 'good' : '');
+}
+function nowTide() {
+  if (tide.err && !tide.data) { setTile('nTide', 'Unavailable', 'Couldn’t load tides'); return; }
+  if (!tide.data) { setTile('nTide', 'Loading…', ''); return; }
+  const T = tide.data.t || [], H = tide.data.h || [];
+  if (!H.some(v => v != null)) { setTile('nTide', 'No tide here', 'Only at or near the coast'); return; }
+  const now = Date.now(), h = tideAt(T, H, now), h2 = tideAt(T, H, now + 15 * 60000);
+  const next = tideExtremes(T, H).find(e => e.t > now);
+  setTile('nTide', h == null ? 'Tide' : (h2 != null && h2 > h ? 'Rising' : 'Falling') + ', ' + (h >= 0 ? '+' : '') + h.toFixed(1) + ' m',
+          next ? (next.hi ? 'High' : 'Low') + ' tide ' + clock(next.t) + ' · ' + countdown(next.t) : '');
+}
+function nowLtg() {
+  if (ltg.err && !ltg.data) { setTile('nLtg', 'Unavailable', 'Couldn’t reach the lightning satellite'); return; }
+  if (!ltg.data) { setTile('nLtg', 'Checking…', ''); return; }
+  const b = ltg.data.blobs;
+  if (!b.length) { setTile('nLtg', 'None nearby', 'Nothing within ' + ltg.data.radius + ' km in the last 5 min', 'good'); return; }
+  const n = b[0];
+  setTile('nLtg', (n.near <= 8 ? 'Very close' : Math.round(n.near) + ' km ' + compass(n.brg)),
+          'Thunder ' + Math.round(Math.max(n.near, 1) / SOUND_KMS) + ' s away · ' + b.length + ' storm patch' + (b.length === 1 ? '' : 'es'),
+          n.near <= 15 ? 'danger' : 'alert');
+}
+function nowEq() {
+  const per = { day: 'last 24 hours', week: 'last week', month: 'last month', year: 'this year' }[$('eqPeriod').value];
+  if (eq.err && !eq.data) { setTile('nEq', 'Unavailable', 'Couldn’t get earthquake data'); return; }
+  if (!eq.data) { setTile('nEq', 'Checking…', ''); return; }
+  const q = eq.data.nearest, l = loc || DEFAULT_LOC;
+  if (!q) { setTile('nEq', 'None found', 'In the ' + per + ', within 1,000 km'); return; }
+  const d = q.d != null ? q.d : eqDist(l.lat, l.lon, q.lat, q.lon);
+  setTile('nEq', 'M' + q.mag.toFixed(1) + ', ' + (d < 1 ? 'beneath you' : Math.round(d).toLocaleString() + ' km ' + compass(eqBearing(l.lat, l.lon, q.lat, q.lon))),
+          eqAgo(q.t) + ' · ' + eqPlace(q), d < eqFeltKm(q.mag) ? 'alert' : '');
+}
+function nowFlood() {
+  const region = ukRegion((loc || DEFAULT_LOC).lat, (loc || DEFAULT_LOC).lon);
+  const away = region === 'wales' ? 'Wales: tap to check NRW' : region === 'scotland' ? 'Scotland: tap to check SEPA' : '';
+  if (floods.err && !floods.data) { setTile('nFlood', 'Unavailable', away || 'Couldn’t check flood warnings'); return; }
+  const s = floodSummary();
+  if (!s) { setTile('nFlood', 'Checking…', away); return; }
+  if (!s.live.length) {
+    setTile('nFlood', region === 'england' ? 'No warnings' : 'None in England nearby',
+            away || 'Nothing within ' + s.radius + ' km', region === 'england' ? 'good' : '');
+    return;
+  }
+  const f = s.live[0];
+  setTile('nFlood', s.text.charAt(0).toUpperCase() + s.text.slice(1),
+          (f.d != null ? Math.round(f.d) + ' km ' + compass(f.brg) + ': ' : '') + f.area + (away ? ' · ' + away : ''),
+          s.worst <= 2 ? 'danger' : 'alert');
+}
+// Satellites: how many you could spot by eye right now, and the ISS's next visible pass
+function nowSats() {
+  if (typeof satellite === 'undefined') { setTile('nSat', 'Unavailable', 'The orbit library didn’t load'); return; }
+  if (!sats.length) {
+    const st = $('status').textContent;
+    setTile('nSat', /^Couldn/.test(st) ? 'Unavailable' : 'Loading…', /^Couldn/.test(st) ? 'Couldn’t load satellite data' : '');
+    return;
+  }
+  const now = new Date(), obs = observer(), sun = sunEci(now), gmst = satellite.gstime(now);
+  const sunEl = satellite.ecfToLookAngles(obs, satellite.eciToEcf(sun, gmst)).elevation * R2D;
+  // the ISS (searched once every 10 minutes, or when you move)
+  const iss = sats.find(s => s.id === '25544');
+  const key = (loc || DEFAULT_LOC).lat.toFixed(2) + ',' + (loc || DEFAULT_LOC).lon.toFixed(2);
+  if (iss && (nowIss.key !== key || Date.now() - nowIss.t > 10 * 60000 || (nowIss.pass && nowIss.pass.set < Date.now()))) {
+    const r = findPasses(iss, 15);
+    nowIss = { t: Date.now(), key, pass: r ? (r.current && r.current.visible ? r.current : r.passes.find(p => p.visible)) || null : null };
+  }
+  const p = nowIss.pass;
+  const issTxt = !iss ? '' : p ? (p.rise <= Date.now() ? 'ISS visible now, ' : 'ISS ' + dayTime(p.rise) + ', ') +
+    Math.round(p.maxEl * R2D) + '° high in the ' + dirOf(p.maxAz) : 'No visible ISS passes in the next few days';
+  if (sunEl > -6) {
+    const dusk = sunCalc.sun && sunCalc.sun.find(e => e.label === 'Civil twilight ends');
+    setTile('nSat', 'After dark', (dusk && dusk.t ? 'Satellites show from about ' + clock(dusk.t) : 'Too light to see satellites') +
+            (issTxt ? ' · ' + issTxt : ''));
+    return;
+  }
+  const lim = isFinite(bortleLimit()) ? bortleLimit() : 5.5;
+  let n = 0;
+  for (const s of sats) {
+    const q = look(s, now, obs);
+    if (!q || q.el < 10 * D2R || !isSunlit(q.eci, sun)) continue;
+    const m = satMagAt(s.name, q.eci, q.gmst, sun, obs);
+    if (m != null && m <= lim) n++;
+  }
+  setTile('nSat', n ? n + ' visible to the eye' : 'None visible right now',
+          (issTxt || 'Sunlit satellites against a dark sky') , n ? 'good' : '');
+}
+function nowFrame() {
+  if (typeof Astronomy === 'undefined') return;
+  const t = Date.now();
+  if (t < nowNext) return;
+  nowNext = t + 1000;
+  $('clock').textContent = new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const l = loc || DEFAULT_LOC, k1 = l.lat.toFixed(1) + ',' + l.lon.toFixed(1), k2 = l.lat.toFixed(2) + ',' + l.lon.toFixed(2);
+  loadClouds();
+  if (tide.key !== k2 || t - tide.t > 3 * 3600e3) loadTides();
+  if (!ltg.loading && (ltg.key !== k1 || t - ltg.t > 120000)) loadLightning();
+  eqLoad();
+  loadFloods();
+  nowSun(); nowMoon(); nowCloud(); nowTide(); nowLtg(); nowEq(); nowFlood();
+  if (t > nowSatNext) { nowSatNext = t + 30000; nowSats(); }
+}
+document.querySelectorAll('#nowTab [data-go]').forEach(b => b.addEventListener('click', () => { setMode(b.dataset.go); window.scrollTo(0, 0); }));
+
 function frame() {
   if (mode === 'stars') { if (typeof Astronomy !== 'undefined') starFrame(false); }
   else if (mode === 'sun') sunFrame();
@@ -3026,7 +3510,10 @@ function frame() {
   else if (mode === 'eq') eqFrame();
   else if (mode === 'tide') tideFrame();
   else if (mode === 'water') waterFrame();
+  else if (mode === 'now') nowFrame();
+  else if (mode === 'flood') floodFrame();
   else satFrame();
+  if (mode === 'sats' || mode === 'stars') cloudFrame();
   requestAnimationFrame(frame);
 }
 
