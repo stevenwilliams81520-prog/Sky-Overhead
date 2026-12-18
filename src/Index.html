@@ -10,6 +10,9 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/astronomy-engine@2.1.19/astronomy.browser.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-array@3.2.4/dist/d3-array.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-geo@3.1.1/dist/d3-geo.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
 <style>
   :root {
     --bg: #0C1726; --panel: #13253D; --field: #162A44; --grid: #26456A;
@@ -146,7 +149,36 @@
   /* the sky dial and its controls only belong to Satellites and Stars */
   body:is([data-mode="sun"], [data-mode="ltg"], [data-mode="eq"], [data-mode="tide"], [data-mode="water"])
     :is(.satOnly, .starOnly, #dialWrap, #flipBtn, #skySel, #bortleNote, #skyBtn) { display: none !important; }
-  body:not([data-mode="tide"]) .tideOnly, body:not([data-mode="water"]) .waterOnly { display: none !important; }
+  body:not([data-mode="tide"]) .tideOnly, body:not([data-mode="water"]) .waterOnly, body:not([data-mode="life"]) .lifeOnly { display: none !important; }
+  body[data-mode="life"] :is(.satOnly, .starOnly, .sunOnly, .ltgOnly, .eqOnly, #dialWrap, #flipBtn, #skySel, #bortleNote, #skyBtn) { display: none !important; }
+  /* marine life globe */
+  .globeCard { padding: 12px; }
+  #lHead { margin: 0 0 8px; }
+  #globeWrap { position: relative; width: 100%; max-width: 560px; margin: 0 auto; aspect-ratio: 1 / 1; }
+  #globe { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  .gBtns { position: absolute; right: 4px; bottom: 4px; display: flex; flex-direction: column; gap: 6px; }
+  .gBtns button { width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 1.15rem; line-height: 1;
+    background: rgba(12,23,38,.82); }
+  .gBtns button[aria-pressed="true"] { border-color: var(--brass); color: var(--brass); }
+  .lLegend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 8px 0 0; color: var(--muted); font-size: .85rem; }
+  .lLegend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  .lCard { position: relative; display: flex; gap: 12px; margin-top: 10px; padding: 10px; border: 1px solid #26456A; border-radius: 10px; }
+  .lCard[hidden] { display: none; }
+  .lCard img { width: 120px; height: 120px; object-fit: cover; border-radius: 8px; flex: 0 0 auto; background: #0F1F36; }
+  .lCard img[src=""] { display: none; }
+  .lInfo { min-width: 0; }
+  .lInfo p { margin: 0 0 4px; }
+  .lInfo .big { font-size: 1.1rem; padding-right: 26px; }
+  #lSci { font-style: italic; }
+  .lX { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; padding: 0; border-radius: 50%; }
+  .lList { list-style: none; padding: 0; margin: 0; }
+  .lList button { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; padding: 8px 4px; margin: 0;
+    background: none; border: 0; border-bottom: 1px solid #1C3352; border-radius: 0; color: var(--ink); }
+  .lList img { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; flex: 0 0 auto; background: #0F1F36; }
+  .lList .lt { display: block; }
+  .lList .ls { display: block; color: var(--muted); font-size: .85rem; }
+  .lList .dot { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; }
+  @media (max-width: 420px) { .lCard img { width: 92px; height: 92px; } }
   /* water finder */
   .wTop { text-align: center; }
   .wTop .big { margin: 0; font-size: 1.35rem; }
@@ -216,6 +248,8 @@
   #svRes .msg { padding: 10px 12px; color: var(--muted); }
   #svStart p { max-width: 360px; line-height: 1.5; margin: 0; }
   .moreBtn { margin-top: 12px; }
+  a.moreBtn { display: inline-block; margin-top: 6px; padding: 8px 14px; border: 1px solid var(--brass); border-radius: 8px;
+    color: var(--brass); text-decoration: none; }
   .more { margin-top: 12px; padding-top: 12px; border-top: 1px solid #1C3352; overflow: hidden; }
   .more[hidden] { display: none; }
   .more h4 { margin: 12px 0 4px; font-weight: 500; font-size: 1.05rem; color: var(--brass); }
@@ -323,6 +357,7 @@
       <button id="tabLtg" role="tab" type="button" data-mode="ltg" data-cat="air" aria-selected="false">Lightning</button>
       <button id="tabTide" role="tab" type="button" data-mode="tide" data-cat="sea" aria-selected="false">Tides</button>
       <button id="tabWater" role="tab" type="button" data-mode="water" data-cat="sea" aria-selected="false">Water finder</button>
+      <button id="tabLife" role="tab" type="button" data-mode="life" data-cat="sea" aria-selected="false">Marine life</button>
       <button id="tabEq" role="tab" type="button" data-mode="eq" data-cat="land" aria-selected="false">Quakes</button>
       <button id="tabFlood" role="tab" type="button" data-mode="flood" data-cat="land" aria-selected="false">Floods</button>
     </div>
@@ -339,6 +374,7 @@
       <button type="button" class="tile" data-go="tide"><span class="tl">🌊 Tide</span><span id="nTide" class="tv">Loading…</span><span id="nTideSub" class="ts"></span></button>
       <button type="button" class="tile" data-go="ltg"><span class="tl">⚡ Lightning</span><span id="nLtg" class="tv">Checking…</span><span id="nLtgSub" class="ts"></span></button>
       <button type="button" class="tile" data-go="eq"><span class="tl">🌍 Nearest quake</span><span id="nEq" class="tv">Checking…</span><span id="nEqSub" class="ts"></span></button>
+      <button type="button" class="tile" data-go="life"><span class="tl">🐋 Marine life</span><span id="nLife" class="tv">Checking…</span><span id="nLifeSub" class="ts"></span></button>
       <button type="button" class="tile" data-go="flood"><span class="tl">💧 Floods</span><span id="nFlood" class="tv">Checking…</span><span id="nFloodSub" class="ts"></span></button>
     </div>
     <p class="hint">Tap a box for the full details. Everything updates by itself while this screen is open.</p>
@@ -589,6 +625,60 @@
       <ul id="wList" class="evList"></ul>
       <p class="hint">Water from OpenStreetMap, mapped by volunteers: very small ponds and ditches may be missing, and it doesn’t say whether water is reachable or safe. Not a replacement for official water-supply maps.</p>
     </div>
+  </section>
+
+  <section id="lifeTab" class="lifeOnly">
+    <div class="eqPick">
+      <select id="lGroup" aria-label="Which animals">
+        <option value="all">All marine wildlife</option>
+        <option value="whales">Whales, dolphins and porpoises</option>
+        <option value="sharks">Sharks and rays</option>
+        <option value="seals">Seals and sea lions</option>
+        <option value="turtles">Sea turtles</option>
+      </select>
+      <select id="lDays" aria-label="How recent">
+        <option value="1">Last 24 hours</option>
+        <option value="3">Last 3 days</option>
+        <option value="7" selected>Last week</option>
+        <option value="30">Last month</option>
+      </select>
+      <select id="lArea" aria-label="Where">
+        <option value="0">Worldwide</option>
+        <option value="300">Within 300 km of me</option>
+        <option value="1000">Within 1,000 km of me</option>
+      </select>
+    </div>
+    <div class="card globeCard">
+      <p id="lHead" class="big">Loading sightings…</p>
+      <div id="globeWrap">
+        <canvas id="globe" aria-label="Globe of recent marine wildlife sightings. Drag to turn it, pinch to zoom, tap a dot for details."></canvas>
+        <div class="gBtns">
+          <button id="gIn" type="button" aria-label="Zoom in">+</button>
+          <button id="gOut" type="button" aria-label="Zoom out">−</button>
+          <button id="gMe" type="button" aria-label="Turn to where I am">◎</button>
+          <button id="gSpin" type="button" aria-label="Spin the globe" aria-pressed="true">⟳</button>
+        </div>
+      </div>
+      <div id="lLegend" class="lLegend"></div>
+      <div id="lCard" class="lCard" hidden>
+        <button id="lClose" type="button" class="lX" aria-label="Close">✕</button>
+        <img id="lImg" alt="">
+        <div class="lInfo">
+          <p id="lName" class="big"></p>
+          <p id="lSci" class="hint"></p>
+          <p id="lWhen"></p>
+          <p id="lWhere" class="hint"></p>
+          <p id="lQual" class="hint"></p>
+          <p id="lAttr" class="hint"></p>
+          <a id="lLink" class="moreBtn" target="_blank" rel="noopener">Open on iNaturalist</a>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Latest sightings</h2>
+      <ul id="lList" class="lList"></ul>
+    </div>
+    <p class="hint">These are sightings people have photographed and shared on iNaturalist, usually within hours or days, so the globe shows where animals were seen recently rather than live GPS tags. Bright pulsing dots are from the last 24 hours. Locations of some animals are blurred on purpose to protect them. Aquarium and zoo animals are left out. Sightings © their observers, from iNaturalist (inaturalist.org).</p>
   </section>
 
   <section id="tideTab" class="tideOnly" aria-live="off">
@@ -1641,7 +1731,7 @@ function select(s) {
    slowly) or immediately after a tap, flip or location change.
    ==================================================================== */
 let mode = 'sats';
-const MODE_CAT = { now: 'now', sats: 'air', stars: 'air', sun: 'air', ltg: 'air', tide: 'sea', water: 'sea', eq: 'land', flood: 'land' };
+const MODE_CAT = { now: 'now', sats: 'air', stars: 'air', sun: 'air', ltg: 'air', tide: 'sea', water: 'sea', life: 'sea', eq: 'land', flood: 'land' };
 let lastInCat = { now: 'now', air: 'sats', sea: 'tide', land: 'eq' };
 mode = 'now';                     // the app always opens on the Now screen; each group remembers its last tab
 try { const c = JSON.parse(localStorage.getItem('skyLastInCat')); if (c) Object.keys(lastInCat).forEach(k => { if (MODE_CAT[c[k]] === k) lastInCat[k] = c[k]; }); } catch (e) {}
@@ -2289,6 +2379,7 @@ function setMode(m) {
   if (m === 'eq' && eq.data) setTimeout(eqRender, 60);              // draw quakes loaded from the Now screen
   if (m === 'ltg') setTimeout(() => { ensureLtgMap(); if (ltgMap) ltgMap.resize(); if (ltg.data) renderLightning(); }, 60);
   if (m === 'now') nowNext = 0;
+  if (m === 'life') { lifeNext = 0; G.dirty = true; }
   if (m === 'flood') { floodNext = 0; renderFloods(); if (clouds.data) renderRain(); }
   cloudNext = 0;
   starNext = 0; lastSlow = 0; sunNext = 0;
@@ -3498,10 +3589,328 @@ function nowFrame() {
   if (!ltg.loading && (ltg.key !== k1 || t - ltg.t > 120000)) loadLightning();
   eqLoad();
   loadFloods();
-  nowSun(); nowMoon(); nowCloud(); nowTide(); nowLtg(); nowEq(); nowFlood();
+  nowSun(); nowMoon(); nowCloud(); nowTide(); nowLtg(); nowEq(); nowFlood(); nowLife();
   if (t > nowSatNext) { nowSatNext = t + 30000; nowSats(); }
 }
 document.querySelectorAll('#nowTab [data-go]').forEach(b => b.addEventListener('click', () => { setMode(b.dataset.go); window.scrollTo(0, 0); }));
+
+/* ====================================================================
+   MARINE LIFE: a globe of recent wild sightings of whales, dolphins,
+   sharks, seals and turtles (iNaturalist), with a list and details.
+   ==================================================================== */
+let life = { key: '', t: 0, data: null, busy: false, err: '' }, lifeNext = 0;
+let lifeNear = { key: '', t: 0, data: null, busy: false, err: '' };
+const LIFE_COL = { whales: '#7CC4FF', sharks: '#FF8A5C', seals: '#D9E2EA', turtles: '#6FD08C', other: '#C8A55E' };
+const LIFE_ICON = { whales: '🐋', sharks: '🦈', seals: '🦭', turtles: '🐢', other: '🐟' };
+const LIFE_NAME = { whales: 'Whales and dolphins', sharks: 'Sharks and rays', seals: 'Seals', turtles: 'Turtles', other: 'Other' };
+const G = { lon: -3.6, lat: 30, zoom: 1, spin: true, dirty: true, land110: null, land50: null, landBusy: false,
+            ptrs: new Map(), pinch: 0, down: null, sel: null, anim: null, hits: [], last: 0, sun: null, sunT: 0 };
+try { const g = JSON.parse(localStorage.getItem('skyLife') || 'null');
+      if (g) { $('lGroup').value = g.g || 'all'; $('lDays').value = g.d || '7'; $('lArea').value = g.a || '0'; } } catch (e) {}
+
+function lifeParams() {
+  const l = loc || DEFAULT_LOC, km = Number($('lArea').value) || 0;
+  return { g: $('lGroup').value, d: Number($('lDays').value) || 7, km, lat: l.lat, lon: l.lon,
+           key: $('lGroup').value + '|' + $('lDays').value + '|' + km + (km ? '|' + l.lat.toFixed(1) + ',' + l.lon.toFixed(1) : '') };
+}
+function loadLife() {
+  const p = lifeParams();
+  if (life.busy || (life.key === p.key && Date.now() - life.t < 10 * 60000)) return;
+  const fresh = life.key !== p.key;
+  life.busy = true;
+  if (fresh) { life.data = null; G.sel = null; renderLife(); }
+  google.script.run
+    .withSuccessHandler(t => { life = { key: p.key, t: Date.now(), data: JSON.parse(t), busy: false, err: '' }; renderLife(); })
+    .withFailureHandler(err => {
+      life = Object.assign(life, { key: p.key, t: Date.now() - 8 * 60000, busy: false, err: (err && err.message) || String(err) });
+      renderLife();
+    })
+    .getSeaLife(p.g, p.d, p.lat, p.lon, p.km);
+}
+['lGroup', 'lDays', 'lArea'].forEach(id => $(id).addEventListener('change', () => {
+  try { localStorage.setItem('skyLife', JSON.stringify({ g: $('lGroup').value, d: $('lDays').value, a: $('lArea').value })); } catch (e) {}
+  lifeNext = 0;
+  if (id === 'lArea' && Number($('lArea').value)) { const l = loc || DEFAULT_LOC; globeGoTo(l.lon, l.lat, Number($('lArea').value) > 500 ? 3 : 7); }
+  loadLife();
+}));
+
+function lifeWhen(s) {
+  if (!s.t) return 'Date unknown';
+  if (s.day) {   // only the day is known
+    const d = Math.round((Date.now() - s.t) / 86400e3);
+    return d <= 0 ? 'Today' : d === 1 ? 'Yesterday' : new Date(s.t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  }
+  return eqAgo(s.t);
+}
+function lifeWhenLong(s) {   // "2 hours ago (Today 14:05)", "yesterday", "on Tue 9 Dec"
+  if (!s.t) return '(date unknown)';
+  if (!s.day) return eqAgo(s.t) + ' (' + dayTime(s.t) + ')';
+  const w = lifeWhen(s);
+  return /^(Today|Yesterday)$/.test(w) ? w.toLowerCase() : 'on ' + w;
+}
+function lifeDist(s) {
+  const l = loc || DEFAULT_LOC, d = distKm(l, s);
+  return d < 1 ? 'right here' : Math.round(d).toLocaleString() + ' km ' + compass(eqBearing(l.lat, l.lon, s.lat, s.lon));
+}
+function renderLife() {
+  const head = $('lHead'), ul = $('lList'), leg = $('lLegend');
+  G.dirty = true;
+  if (!life.data) {
+    head.textContent = life.err ? 'Couldn’t load sightings: ' + life.err : 'Loading sightings…';
+    ul.textContent = ''; leg.textContent = '';
+    return;
+  }
+  const d = life.data, n = d.list.length, km = Number($('lArea').value);
+  const per = $('lDays').selectedOptions[0].textContent.toLowerCase();
+  const where = km ? 'within ' + km.toLocaleString() + ' km' : 'worldwide';
+  head.textContent = n ? d.total.toLocaleString() + ' sighting' + (d.total === 1 ? '' : 's') + ' ' + where + ', ' + per +
+                         (d.total > n ? ' (showing the latest ' + n + ')' : '')
+                       : 'No sightings ' + where + ', ' + per + '. Try a longer time or a wider area.';
+  // legend with counts
+  const counts = {};
+  d.list.forEach(s => { counts[s.g] = (counts[s.g] || 0) + 1; });
+  leg.textContent = '';
+  Object.keys(LIFE_COL).filter(g => counts[g]).forEach(g => {
+    const sp = document.createElement('span'), i = document.createElement('i');
+    i.style.background = LIFE_COL[g];
+    sp.append(i, document.createTextNode(LIFE_NAME[g] + ' ' + counts[g]));
+    leg.append(sp);
+  });
+  if (n) { const sp = document.createElement('span'); sp.textContent = '◎ you'; sp.style.color = 'var(--brass)'; leg.append(sp); }
+  // list (newest first; nearest first when looking near you)
+  const l = loc || DEFAULT_LOC;
+  const list = d.list.slice().sort(km ? (a, b) => distKm(l, a) - distKm(l, b) : (a, b) => (b.t || 0) - (a.t || 0)).slice(0, 80);
+  ul.textContent = '';
+  list.forEach(s => {
+    const li = document.createElement('li'), b = document.createElement('button');
+    b.type = 'button';
+    const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = LIFE_COL[s.g];
+    const img = document.createElement('img'); img.alt = ''; img.loading = 'lazy';
+    if (s.photo) img.src = s.photo.replace('/small.', '/square.'); else img.style.visibility = 'hidden';
+    const tx = document.createElement('span');
+    const t1 = document.createElement('span'); t1.className = 'lt'; t1.textContent = (s.name || s.sci || 'Unidentified') ;
+    const t2 = document.createElement('span'); t2.className = 'ls';
+    t2.textContent = [lifeWhen(s), s.place || null, lifeDist(s)].filter(Boolean).join(' · ');
+    tx.append(t1, t2);
+    b.append(dot, img, tx);
+    b.addEventListener('click', () => { lifeSelect(s); $('globeWrap').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+    li.append(b); ul.append(li);
+  });
+  if (G.sel && !d.list.some(s => s.id === G.sel.id)) lifeSelect(null);
+}
+function lifeSelect(s) {
+  G.sel = s; G.dirty = true;
+  const c = $('lCard');
+  if (!s) { c.hidden = true; return; }
+  G.spin = false; $('gSpin').setAttribute('aria-pressed', 'false');
+  globeGoTo(s.lon, s.lat, Math.max(G.zoom, 2.4));
+  $('lImg').src = s.photo || '';
+  $('lImg').alt = s.photo ? 'Photo of ' + (s.name || s.sci) : '';
+  $('lName').textContent = LIFE_ICON[s.g] + ' ' + (s.name || s.sci || 'Unidentified');
+  $('lSci').textContent = s.name && s.sci ? s.sci : '';
+  $('lWhen').textContent = 'Seen ' + lifeWhenLong(s);
+  $('lWhere').textContent = [s.place, lifeDist(s) + ' from you'].filter(Boolean).join(' · ') + (s.obscured ? ' (location blurred to protect it)' : '');
+  $('lQual').textContent = s.q === 'research' ? 'Identification confirmed by other iNaturalist users' : 'Identification not yet confirmed';
+  $('lAttr').textContent = s.attr || (s.user ? 'Observed by ' + s.user : '');
+  $('lLink').href = s.url;
+  c.hidden = false;
+}
+$('lClose').addEventListener('click', () => lifeSelect(null));
+
+/* ---------- the globe ---------- */
+function globeLand() {
+  if (G.land110 || G.landBusy || typeof topojson === 'undefined') return;
+  const use = (topo, k) => { G[k] = topojson.feature(topo, topo.objects.land); G.dirty = true; };
+  if (window.SKY_LAND110) { use(window.SKY_LAND110, 'land110'); if (window.SKY_LAND50) use(window.SKY_LAND50, 'land50'); return; }
+  G.landBusy = true;   // web version: coastlines from the CDN
+  fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/land-110m.json').then(r => r.json())
+    .then(t => { use(t, 'land110'); return fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/land-50m.json'); })
+    .then(r => r.json()).then(t => use(t, 'land50')).catch(() => {}).finally(() => { G.landBusy = false; });
+}
+function globeGoTo(lon, lat, zoom) {
+  const from = [G.lon, G.lat];
+  G.anim = { i: d3.geoInterpolate(from, [lon, lat]), z0: G.zoom, z1: zoom || G.zoom, t0: performance.now(),
+             dur: 300 + Math.min(1200, d3.geoDistance(from, [lon, lat]) * 500) };
+}
+function subsolar() {   // the point on Earth with the Sun straight overhead
+  const now = Date.now();
+  if (G.sun && now - G.sunT < 60000) return G.sun;
+  const t = Astronomy.MakeTime(new Date(now));
+  const eq = Astronomy.Equator('Sun', t, new Astronomy.Observer(0, 0, 0), true, true);
+  let lon = (eq.ra - Astronomy.SiderealTime(t)) * 15;
+  lon = ((lon + 540) % 360) - 180;
+  G.sun = [lon, eq.dec]; G.sunT = now;
+  return G.sun;
+}
+function globeSize() {
+  const cv = $('globe'), dpr = Math.min(window.devicePixelRatio || 1, 2), r = cv.getBoundingClientRect();
+  const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+  if (w && (cv.width !== w || cv.height !== h)) { cv.width = w; cv.height = h; G.dirty = true; }
+  return { w: cv.width, h: cv.height, dpr, css: r.width };
+}
+function globeProj(sz) {
+  const r = Math.min(sz.w, sz.h) / 2 * 0.9 * G.zoom;
+  return d3.geoOrthographic().rotate([-G.lon, -G.lat]).scale(r).translate([sz.w / 2, sz.h / 2]).clipAngle(90).precision(0.6);
+}
+const GRAT = typeof d3 !== 'undefined' ? d3.geoGraticule10() : null;
+function globeDraw(now) {
+  const sz = globeSize();
+  if (!sz.w) return;
+  const cv = $('globe'), ctx = cv.getContext('2d'), proj = globeProj(sz), path = d3.geoPath(proj, ctx);
+  const r = proj.scale(), cx = sz.w / 2, cy = sz.h / 2, dpr = sz.dpr;
+  const moving = G.spin || G.anim || G.ptrs.size;
+  ctx.clearRect(0, 0, sz.w, sz.h);
+  // soft glow round the edge
+  const halo = ctx.createRadialGradient(cx, cy, r * 0.96, cx, cy, r * 1.12);
+  halo.addColorStop(0, 'rgba(124,196,255,0.28)'); halo.addColorStop(1, 'rgba(124,196,255,0)');
+  ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(cx, cy, r * 1.12, 0, 2 * Math.PI); ctx.fill();
+  // ocean
+  const sea = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.35, r * 0.1, cx, cy, r);
+  sea.addColorStop(0, '#1B4F80'); sea.addColorStop(1, '#0A1E36');
+  ctx.beginPath(); path({ type: 'Sphere' }); ctx.fillStyle = sea; ctx.fill();
+  ctx.beginPath(); path(GRAT); ctx.strokeStyle = 'rgba(124,196,255,0.12)'; ctx.lineWidth = dpr; ctx.stroke();
+  const land = (!moving && G.zoom >= 1.8 && G.land50) || G.land110;
+  if (land) {
+    ctx.beginPath(); path(land);
+    ctx.fillStyle = '#2A4560'; ctx.fill();
+    ctx.strokeStyle = '#5A7C9C'; ctx.lineWidth = 0.8 * dpr; ctx.stroke();
+  }
+  // night side
+  const ss = subsolar();
+  ctx.beginPath(); path(d3.geoCircle().center([ss[0] + 180, -ss[1]]).radius(90)());
+  ctx.fillStyle = 'rgba(2,6,14,0.38)'; ctx.fill();
+  ctx.beginPath(); path({ type: 'Sphere' }); ctx.strokeStyle = 'rgba(124,196,255,0.45)'; ctx.lineWidth = 1.2 * dpr; ctx.stroke();
+  // sightings
+  const centre = [G.lon, G.lat], hits = [];
+  const list = life.data ? life.data.list : [];
+  const pulse = (Math.sin(now / 300) + 1) / 2;
+  let pulsing = false;
+  for (let k = list.length - 1; k >= 0; k--) {          // oldest first, so the newest sit on top
+    const s = list[k];
+    if (d3.geoDistance([s.lon, s.lat], centre) > Math.PI / 2 - 0.02) continue;
+    const p = proj([s.lon, s.lat]);
+    if (!p || p[0] < -20 || p[1] < -20 || p[0] > sz.w + 20 || p[1] > sz.h + 20) continue;
+    const col = LIFE_COL[s.g] || LIFE_COL.other, recent = s.t && Date.now() - s.t < 86400e3;
+    if (recent) {
+      pulsing = true;
+      ctx.beginPath(); ctx.arc(p[0], p[1], (6 + 8 * pulse) * dpr, 0, 2 * Math.PI);
+      ctx.strokeStyle = col; ctx.globalAlpha = 0.7 * (1 - pulse); ctx.lineWidth = 2 * dpr; ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    ctx.beginPath(); ctx.arc(p[0], p[1], (recent ? 4.5 : 3.5) * dpr, 0, 2 * Math.PI);
+    ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 1.2 * dpr; ctx.strokeStyle = '#0C1726'; ctx.stroke();
+    hits.push({ s, x: p[0] / dpr, y: p[1] / dpr });
+  }
+  if (G.sel) {
+    const s = G.sel;
+    if (d3.geoDistance([s.lon, s.lat], centre) < Math.PI / 2) {
+      const p = proj([s.lon, s.lat]);
+      ctx.beginPath(); ctx.arc(p[0], p[1], 10 * dpr, 0, 2 * Math.PI);
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5 * dpr; ctx.stroke();
+    }
+  }
+  // you
+  const l = loc || DEFAULT_LOC;
+  if (d3.geoDistance([l.lon, l.lat], centre) < Math.PI / 2) {
+    const p = proj([l.lon, l.lat]);
+    ctx.beginPath(); ctx.arc(p[0], p[1], 7 * dpr, 0, 2 * Math.PI); ctx.strokeStyle = '#C8A55E'; ctx.lineWidth = 2 * dpr; ctx.stroke();
+    ctx.beginPath(); ctx.arc(p[0], p[1], 2.5 * dpr, 0, 2 * Math.PI); ctx.fillStyle = '#C8A55E'; ctx.fill();
+  }
+  G.hits = hits;
+  G.pulsing = pulsing;
+}
+function lifeFrame() {
+  const now = performance.now();
+  if (typeof d3 === 'undefined' || typeof topojson === 'undefined') {
+    if (!G.noLib) { G.noLib = true; $('lHead').textContent = 'The globe couldn’t load (no internet when the page opened?).'; }
+    return;
+  }
+  const t = Date.now();
+  if (t > lifeNext) {
+    lifeNext = t + 5000;
+    globeLand(); loadLife();
+    $('clock').textContent = new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+  if (G.anim) {
+    const k = Math.min(1, (now - G.anim.t0) / G.anim.dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    const p = G.anim.i(e);
+    G.lon = p[0]; G.lat = p[1]; G.zoom = G.anim.z0 + (G.anim.z1 - G.anim.z0) * e;
+    if (k >= 1) G.anim = null;
+    G.dirty = true;
+  } else if (G.spin && !G.ptrs.size) {
+    G.lon += (now - (G.last || now)) * 0.004; G.lon = ((G.lon + 540) % 360) - 180; G.dirty = true;
+  }
+  G.last = now;
+  // redraw when something changed, or ~30 times a second while dots pulse
+  if (G.dirty || (G.pulsing && now - (G.drawn || 0) > 33)) { G.dirty = false; G.drawn = now; globeDraw(now); }
+}
+// dragging, pinching, tapping
+(function () {
+  const cv = $('globe');
+  const rad = () => Math.min(cv.getBoundingClientRect().width, cv.getBoundingClientRect().height) / 2 * 0.9 * G.zoom;
+  cv.addEventListener('pointerdown', e => {
+    cv.setPointerCapture(e.pointerId);
+    G.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    G.anim = null;
+    if (G.ptrs.size === 1) G.down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
+    if (G.ptrs.size === 2) { const [a, b] = [...G.ptrs.values()]; G.pinch = Math.hypot(a.x - b.x, a.y - b.y); }
+  });
+  cv.addEventListener('pointermove', e => {
+    const p = G.ptrs.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    if (G.ptrs.size === 1) {
+      const k = 180 / Math.PI / rad();
+      G.lon = ((G.lon - dx * k + 540) % 360) - 180;
+      G.lat = Math.max(-85, Math.min(85, G.lat + dy * k));
+      if (G.down) G.down.moved += Math.abs(dx) + Math.abs(dy);
+      if (G.down && G.down.moved > 6 && G.spin) { G.spin = false; $('gSpin').setAttribute('aria-pressed', 'false'); }
+    } else if (G.ptrs.size === 2) {
+      const [a, b] = [...G.ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (G.pinch) G.zoom = Math.max(0.8, Math.min(14, G.zoom * d / G.pinch));
+      G.pinch = d; if (G.down) G.down.moved = 99;
+    }
+    G.dirty = true;
+  });
+  const up = e => {
+    if (!G.ptrs.has(e.pointerId)) return;
+    G.ptrs.delete(e.pointerId);
+    if (!G.ptrs.size && G.down && G.down.moved < 8 && performance.now() - G.down.t < 500) {
+      const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+      let best = null, bd = 22;
+      G.hits.forEach(h => { const d = Math.hypot(h.x - x, h.y - y); if (d < bd) { bd = d; best = h.s; } });
+      lifeSelect(best);
+    }
+    if (!G.ptrs.size) { G.down = null; G.pinch = 0; G.dirty = true; }
+  };
+  cv.addEventListener('pointerup', up);
+  cv.addEventListener('pointercancel', up);
+  cv.addEventListener('wheel', e => { e.preventDefault(); G.zoom = Math.max(0.8, Math.min(14, G.zoom * Math.exp(-e.deltaY / 400))); G.dirty = true; }, { passive: false });
+  $('gIn').addEventListener('click', () => { G.anim = null; globeGoTo(G.lon, G.lat, Math.min(14, G.zoom * 1.7)); });
+  $('gOut').addEventListener('click', () => { G.anim = null; globeGoTo(G.lon, G.lat, Math.max(0.8, G.zoom / 1.7)); });
+  $('gMe').addEventListener('click', () => { const l = loc || DEFAULT_LOC; globeGoTo(l.lon, l.lat, Math.max(G.zoom, 2.4)); });
+  $('gSpin').addEventListener('click', () => { G.spin = !G.spin; $('gSpin').setAttribute('aria-pressed', String(G.spin)); G.last = 0; });
+  window.addEventListener('resize', () => { G.dirty = true; });
+})();
+
+/* ---------- the Now screen's marine life box: sightings within 300 km this week ---------- */
+function nowLife() {
+  const l = loc || DEFAULT_LOC, key = l.lat.toFixed(1) + ',' + l.lon.toFixed(1);
+  if (!lifeNear.busy && (lifeNear.key !== key || Date.now() - lifeNear.t > 15 * 60000)) {
+    lifeNear.busy = true;
+    google.script.run
+      .withSuccessHandler(t => { lifeNear = { key, t: Date.now(), data: JSON.parse(t), busy: false, err: '' }; })
+      .withFailureHandler(err => { lifeNear = Object.assign(lifeNear, { key, t: Date.now() - 12 * 60000, busy: false, err: String(err && err.message || err) }); })
+      .getSeaLife('all', 7, l.lat, l.lon, 300);
+  }
+  if (!lifeNear.data) { setTile('nLife', lifeNear.err ? 'Unavailable' : 'Checking…', lifeNear.err ? 'Couldn’t reach iNaturalist' : ''); return; }
+  const list = lifeNear.data.list;
+  if (!list.length) { setTile('nLife', 'None nearby this week', 'Tap to see sightings worldwide'); return; }
+  const s = list.slice().sort((a, b) => (b.t || 0) - (a.t || 0))[0];
+  const n = lifeNear.data.total;
+  setTile('nLife', n + ' sighting' + (n === 1 ? '' : 's') + ' within 300 km',
+          'Latest: ' + (s.name || s.sci) + ', seen ' + lifeWhenLong(s).replace(/ \(.*\)$/, '') + ' · ' + lifeDist(s), 'good');
+}
 
 function frame() {
   if (mode === 'stars') { if (typeof Astronomy !== 'undefined') starFrame(false); }
@@ -3512,6 +3921,7 @@ function frame() {
   else if (mode === 'water') waterFrame();
   else if (mode === 'now') nowFrame();
   else if (mode === 'flood') floodFrame();
+  else if (mode === 'life') lifeFrame();
   else satFrame();
   if (mode === 'sats' || mode === 'stars') cloudFrame();
   requestAnimationFrame(frame);

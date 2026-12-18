@@ -22,6 +22,8 @@ Satellites: CelesTrak. Tides: Open-Meteo (Météo-France model). Lightning: EUME
 Meteor showers: International Meteor Organization shower calendar.
 Earthquakes: EMSC-CSEM SeismicPortal (CC BY 4.0) and USGS (public domain).
 Water finder: © OpenStreetMap contributors (Overpass API).
+Marine life sightings: iNaturalist (inaturalist.org); each sighting and photo © its observer under the licence they chose.
+Globe coastlines: Natural Earth via world-atlas (public domain); d3-geo and topojson-client (ISC licence).
 Cloud cover and rain: Open-Meteo forecast API (CC BY 4.0).
 Flood warnings: this uses Environment Agency flood and river level data from the real-time data API (Beta),
 Open Government Licence v3.0. Covers England; Wales (NRW) and Scotland (SEPA) are linked instead.

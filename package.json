@@ -12,7 +12,11 @@
     "astronomy-engine": "2.1.19",
     "leaflet": "1.9.4",
     "satellite.js": "6.0.2",
-    "@capacitor/browser": "8.0.5"
+    "@capacitor/browser": "8.0.5",
+    "d3-array": "3.2.4",
+    "d3-geo": "3.1.1",
+    "topojson-client": "3.1.0",
+    "world-atlas": "2.0.2"
   },
   "devDependencies": {
     "@capacitor/cli": "8.6.2",

@@ -682,7 +682,82 @@
     return JSON.stringify({ lat: Number(it.lat), lon: Number(it.long) });
   }
 
-  const API = { getTles, searchSats, nearestPlace, getTides, getLightning, getWiki, getSatInfo, getSkyBrightness, getQuakes, getQuakeFeed, getWater, getClouds, getFloods };
+
+  // ---- marine wildlife sightings (iNaturalist: recent wild observations with a location) ----
+  // Groups: each is looked up by its scientific name once a month to get iNaturalist's taxon id.
+  const SEA_GROUPS = { whales: 'Cetacea', sharks: 'Elasmobranchii', seals: 'Pinnipedia', turtles: 'Chelonioidea' };
+  const INAT = 'https://api.inaturalist.org';
+  async function seaTaxa_() {
+    const hit = await cacheGet('sea_taxa');
+    if (hit) return JSON.parse(hit);
+    const ids = {};
+    for (const [g, name] of Object.entries(SEA_GROUPS)) {
+      if (name === 'Cetacea') { ids[g] = 152871; continue; }
+      const r = await http(INAT + '/v1/taxa?q=' + encodeURIComponent(name) + '&per_page=10');
+      if (r.status !== 200) throw new Error('iNaturalist returned ' + r.status);
+      const t = (JSON.parse(r.text).results || []).find(x => x.name === name && x.is_active !== false);
+      if (t) ids[g] = t.id;
+    }
+    await cachePut('sea_taxa', JSON.stringify(ids), 30 * 86400);
+    return ids;
+  }
+  async function getSeaLife(group, days, lat, lon, km) {
+    days = Math.min(31, Math.max(1, Number(days) || 7));
+    km = Number(km) || 0;
+    lat = Number(lat); lon = Number(lon);
+    const near = km > 0 && isFinite(lat) && isFinite(lon);
+    const key = 'sea_' + group + '_' + days + (near ? '_' + lat.toFixed(1) + '_' + lon.toFixed(1) + '_' + km : '');
+    const hit = await cacheGet(key);
+    if (hit) return hit;
+    const ids = await seaTaxa_();
+    const want = group && group !== 'all' && ids[group] ? [ids[group]] : Object.values(ids);
+    const q = seaQuery_(want, days, near ? { lat, lon, km } : null);
+    // the newer API sends only the fields asked for; if it refuses, or leaves out what's needed, use the older one
+    let res = await http(INAT + '/v2/observations?' + q + '&fields=' + encodeURIComponent(SEA_FIELDS)), out = null;
+    if (res.status === 200) {
+      const j = JSON.parse(res.text);
+      out = seaOut_(j, ids);
+      if ((j.results || []).length && !JSON.parse(out).list.length) out = null;
+    }
+    if (!out) {
+      res = await http(INAT + '/v1/observations?' + q.replace('per_page=200', 'per_page=100'));
+      if (res.status !== 200) throw new Error('iNaturalist returned ' + res.status + ' (' + (res.text || '').slice(0, 100) + ')');
+      out = seaOut_(JSON.parse(res.text), ids);
+    }
+    await cachePut(key, out, 600);
+    return out;
+  }
+  const SEA_FIELDS = '(id:!t,uri:!t,observed_on:!t,time_observed_at:!t,location:!t,obscured:!t,place_guess:!t,quality_grade:!t,' +
+    'taxon:(id:!t,name:!t,preferred_common_name:!t,ancestor_ids:!t),user:(login:!t,name:!t),' +
+    'photos:(url:!t,attribution:!t,license_code:!t))';
+  function seaQuery_(ids, days, near) {
+    const d1 = new Date(Date.now() - days * 86400e3).toISOString().slice(0, 10);
+    return 'taxon_id=' + ids.join(',') + '&d1=' + d1 + '&captive=false&geo=true&verifiable=true' +
+      '&order_by=observed_on&order=desc&per_page=200' +
+      (near ? '&lat=' + near.lat.toFixed(3) + '&lng=' + near.lon.toFixed(3) + '&radius=' + near.km : '');
+  }
+  function seaOut_(j, ids) {
+    const byId = {};
+    Object.keys(ids).forEach(g => { byId[ids[g]] = g; });
+    const list = (j.results || []).map(o => {
+      const loc = String(o.location || '').split(',').map(Number);
+      if (loc.length !== 2 || !isFinite(loc[0]) || !isFinite(loc[1])) return null;
+      const tx = o.taxon || {}, ph = (o.photos || [])[0] || {}, anc = tx.ancestor_ids || [];
+      let g = 'other';
+      for (const a of anc.concat([tx.id])) if (byId[a]) { g = byId[a]; break; }
+      const t = Date.parse(o.time_observed_at || '') || Date.parse((o.observed_on || '') + 'T12:00:00Z') || null;
+      return {
+        id: o.id, lat: loc[0], lon: loc[1], obscured: !!o.obscured, t, day: !o.time_observed_at,
+        name: tx.preferred_common_name || '', sci: tx.name || '', g, place: o.place_guess || '',
+        photo: ph.url ? String(ph.url).replace('/square.', '/small.') : '', attr: ph.attribution || '',
+        lic: ph.license_code || '', user: (o.user && (o.user.name || o.user.login)) || '', q: o.quality_grade || '',
+        url: o.uri || ('https://www.inaturalist.org/observations/' + o.id)
+      };
+    }).filter(Boolean);
+    return JSON.stringify({ t: Date.now(), total: j.total_results || list.length, list });
+  }
+
+  const API = { getTles, searchSats, nearestPlace, getTides, getLightning, getWiki, getSatInfo, getSkyBrightness, getQuakes, getQuakeFeed, getWater, getClouds, getFloods, getSeaLife };
   window.SKY_LOCAL = API;
 
   // Stand-in for Apps Script's google.script.run, so the page works unchanged
