@@ -1,0 +1,43 @@
+# Builds the Mac app (and a Windows installer) on GitHub's computers.
+# Run it from the repo's Actions tab ("Build desktop apps" > Run workflow), or it runs by itself
+# when the page or the desktop app changes. The finished files are under the run's "Artifacts".
+name: Build desktop apps
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['src/**', 'desktop/**', 'build-www.js', 'package.json', '.github/workflows/mac-app.yml']
+jobs:
+  mac:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install
+      - run: npm install
+        working-directory: desktop
+      - run: npm run mac
+        working-directory: desktop
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sky-Overhead-Mac
+          path: |
+            desktop/dist/*.dmg
+            desktop/dist/*-mac.zip
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install
+      - run: npm install
+        working-directory: desktop
+      - run: npm run win
+        working-directory: desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sky-Overhead-Windows
+          path: desktop/dist/*.exe
