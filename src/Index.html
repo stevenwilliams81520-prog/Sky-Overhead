@@ -25,6 +25,8 @@
     font-family: 'Jost', system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
   body { padding: env(safe-area-inset-top, 0) 0 env(safe-area-inset-bottom, 0); }
   main { max-width: 560px; margin: 0 auto; padding: 16px; }
+  /* Mac / Windows app: no motion sensors or compass, so no Sky view or water compass */
+  html.desktop :is(#skyBtn, #wCompassBtn) { display: none !important; }
   header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
   h1 { font-size: 1.6rem; font-weight: 500; margin: 0; }
   #clock { color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -338,6 +340,7 @@
 </style>
 </head>
 <body data-mode="sats" data-cat="air">
+<script>if (window.SKY_DESKTOP) document.documentElement.classList.add('desktop');</script>
 <main>
   <header>
     <h1>Sky overhead</h1>

@@ -1,0 +1,40 @@
+{
+  "name": "sky-overhead-desktop",
+  "productName": "Sky Overhead",
+  "version": "1.0.0",
+  "description": "Sky Overhead for Mac: satellites, stars, tides, quakes, floods and marine life around you.",
+  "author": "Steven Williams",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "page": "node prepare.js",
+    "start": "node prepare.js && electron .",
+    "mac": "node prepare.js && electron-builder --mac --universal",
+    "win": "node prepare.js && electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "com.stevenwilliams.skyoverhead.mac",
+    "productName": "Sky Overhead",
+    "copyright": "© Steven Williams",
+    "files": ["main.js", "preload.js", "www/**/*", "package.json"],
+    "directories": { "output": "dist", "buildResources": "build" },
+    "mac": {
+      "category": "public.app-category.education",
+      "icon": "build/icon.png",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "target": [{ "target": "dmg" }, { "target": "zip" }],
+      "extendInfo": {
+        "NSLocationUsageDescription": "Sky Overhead uses your location to show what's overhead, tides, quakes and wildlife near you.",
+        "NSLocationWhenInUseUsageDescription": "Sky Overhead uses your location to show what's overhead, tides, quakes and wildlife near you."
+      }
+    },
+    "dmg": { "title": "Sky Overhead", "artifactName": "Sky-Overhead-Mac.dmg" },
+    "win": { "icon": "build/icon.png", "target": ["nsis"], "artifactName": "Sky-Overhead-Windows-Setup.exe" }
+  }
+}
