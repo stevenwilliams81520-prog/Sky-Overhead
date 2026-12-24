@@ -9,7 +9,7 @@ on:
     paths: ['src/**', 'desktop/**', 'build-www.js', 'package.json', '.github/workflows/mac-app.yml']
 jobs:
   mac:
-    runs-on: macos-latest
+    runs-on: macos-15-intel   # Intel Mac runner (the Apple-chip ones are often queued); still makes a universal app
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
